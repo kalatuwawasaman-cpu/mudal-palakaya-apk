@@ -1,0 +1,2265 @@
+<!DOCTYPE html>
+<html lang="si">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>මුදල් පාලකය v2 | Personal Finance, Budget &amp; Loan Tracker</title>
+  <meta name="theme-color" content="#1D4ED8" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="මුදල් පාලකය" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/icon-192.png" />
+  <link rel="apple-touch-icon" href="/icon-192.png" />
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    :root {
+      --primary: #1D4ED8;
+      --bg: #F4F6FA;
+    }
+    * { -webkit-tap-highlight-color: transparent; box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background-color: #E8ECF4;
+      color: #0F172A;
+      font-family: 'Inter', 'Noto Sans Sinhala', 'Iskoola Pota', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      overscroll-behavior-y: none;
+    }
+    .app-shell {
+      width: 100%;
+      max-width: 480px;
+      margin: 0 auto;
+      min-height: 100vh;
+      background-color: var(--bg);
+      position: relative;
+      display: flex;
+      flex-direction: column;
+      box-shadow: 0 0 40px rgba(15, 23, 42, 0.08);
+    }
+    .hide-scrollbar::-webkit-scrollbar { display: none; }
+    .hide-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+    .hero-gradient {
+      background: linear-gradient(135deg, #1E3A8A 0%, #1D4ED8 55%, #2563EB 100%);
+    }
+    .bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 50%;
+      transform: translateX(-50%);
+      width: 100%;
+      max-width: 480px;
+      background: rgba(255, 255, 255, 0.96);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+      border-top: 1px solid #E2E8F0;
+      z-index: 40;
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .fab-btn {
+      position: fixed;
+      bottom: 78px;
+      right: max(16px, calc(50% - 224px));
+      z-index: 45;
+      box-shadow: 0 10px 24px -4px rgba(29, 78, 216, 0.45);
+      transition: transform 0.15s ease;
+    }
+    .fab-btn:active { transform: scale(0.92); }
+    .sheet-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.48);
+      backdrop-filter: blur(2px);
+      z-index: 60;
+      display: flex;
+      align-items: flex-end;
+      justify-content: center;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.2s ease;
+    }
+    .sheet-backdrop.open { opacity: 1; pointer-events: auto; }
+    .sheet-panel {
+      width: 100%;
+      max-width: 480px;
+      max-height: 92vh;
+      background: #FFFFFF;
+      border-top-left-radius: 24px;
+      border-top-right-radius: 24px;
+      transform: translateY(100%);
+      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow-y: auto;
+      padding-bottom: max(20px, env(safe-area-inset-bottom, 16px));
+    }
+    .sheet-backdrop.open .sheet-panel { transform: translateY(0); }
+    .modal-center-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.55);
+      backdrop-filter: blur(2px);
+      z-index: 80;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.18s ease;
+    }
+    .modal-center-backdrop.open { opacity: 1; pointer-events: auto; }
+    .pin-overlay {
+      position: fixed;
+      inset: 0;
+      background: linear-gradient(160deg, #1E3A8A 0%, #0F172A 100%);
+      z-index: 95;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .pin-overlay.open { display: flex; }
+    .toast-container {
+      position: fixed;
+      top: 16px;
+      left: 50%;
+      transform: translateX(-50%);
+      z-index: 100;
+      width: calc(100% - 32px);
+      max-width: 448px;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .toast-item {
+      background: #0F172A;
+      color: #FFFFFF;
+      padding: 12px 16px;
+      border-radius: 14px;
+      font-size: 13px;
+      font-weight: 500;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.18);
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      animation: toastIn 0.22s ease forwards;
+    }
+    @keyframes toastIn {
+      from { opacity: 0; transform: translateY(-10px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .nav-item.active { color: #1D4ED8; }
+    .nav-item.active .nav-pill { background-color: #EFF6FF; }
+    .card-tap { transition: transform 0.12s ease; }
+    .card-tap:active { transform: scale(0.985); }
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: #2563EB;
+      box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
+    }
+    .tabular-nums { font-variant-numeric: tabular-nums; }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Header -->
+    <header class="sticky top-0 z-30 bg-white/95 backdrop-blur-md border-b border-slate-200/80 px-4 py-3 flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl hero-gradient flex items-center justify-center text-white shadow-sm">
+          <i data-lucide="wallet" class="w-5 h-5"></i>
+        </div>
+        <div>
+          <h1 class="text-[15px] font-bold leading-tight text-slate-900">මුදල් පාලකය <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-md align-middle">v2</span></h1>
+          <p class="text-[11px] text-slate-500 leading-tight">Personal Finance &amp; Loan Tracker</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-1.5">
+        <button id="privacy-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="ශේෂය සඟවන්න / Hide Balances" aria-label="Toggle Privacy Mode">
+          <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+        <button id="header-install-btn" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold shadow-sm">
+          <i data-lucide="download" class="w-3.5 h-3.5"></i>
+          <span>Install</span>
+        </button>
+        <div id="header-offline-badge" class="flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-semibold">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+          <span>Saved</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Scroll Area -->
+    <main id="main-content" class="flex-1 px-4 pt-4 pb-28 overflow-x-hidden"></main>
+
+    <!-- Floating Action Button -->
+    <button id="fab-add-btn" class="fab-btn w-14 h-14 rounded-2xl hero-gradient text-white flex items-center justify-center" aria-label="Add Transaction or Loan">
+      <i data-lucide="plus" class="w-7 h-7"></i>
+    </button>
+
+    <!-- Bottom Navigation Bar (5 tabs) -->
+    <nav class="bottom-nav px-1.5 py-1.5 grid grid-cols-5 gap-1">
+      <button data-tab="home" class="nav-item active flex flex-col items-center justify-center py-1 rounded-xl text-slate-500">
+        <span class="nav-pill px-3 py-1 rounded-full transition-colors"><i data-lucide="home" class="w-5 h-5"></i></span>
+        <span class="text-[10px] font-semibold mt-0.5 leading-none">Home</span>
+      </button>
+      <button data-tab="transactions" class="nav-item flex flex-col items-center justify-center py-1 rounded-xl text-slate-500">
+        <span class="nav-pill px-3 py-1 rounded-full transition-colors"><i data-lucide="arrow-left-right" class="w-5 h-5"></i></span>
+        <span class="text-[10px] font-semibold mt-0.5 leading-none">ගනුදෙනු</span>
+      </button>
+      <button data-tab="accounts" class="nav-item flex flex-col items-center justify-center py-1 rounded-xl text-slate-500">
+        <span class="nav-pill px-3 py-1 rounded-full transition-colors"><i data-lucide="landmark" class="w-5 h-5"></i></span>
+        <span class="text-[10px] font-semibold mt-0.5 leading-none">ගිණුම්</span>
+      </button>
+      <button data-tab="loans" class="nav-item flex flex-col items-center justify-center py-1 rounded-xl text-slate-500 relative">
+        <span class="nav-pill px-3 py-1 rounded-full transition-colors relative">
+          <i data-lucide="hand-coins" class="w-5 h-5"></i>
+          <span id="nav-loans-dot" class="hidden absolute top-0.5 right-2 w-2 h-2 rounded-full bg-amber-500 ring-2 ring-white"></span>
+        </span>
+        <span class="text-[10px] font-semibold mt-0.5 leading-none">ණය (IOU)</span>
+      </button>
+      <button data-tab="summary" class="nav-item flex flex-col items-center justify-center py-1 rounded-xl text-slate-500">
+        <span class="nav-pill px-3 py-1 rounded-full transition-colors"><i data-lucide="pie-chart" class="w-5 h-5"></i></span>
+        <span class="text-[10px] font-semibold mt-0.5 leading-none">සාරාංශය</span>
+      </button>
+    </nav>
+  </div>
+
+  <!-- Optional PIN Lock Overlay -->
+  <div id="pin-overlay" class="pin-overlay">
+    <div class="w-full max-w-xs bg-white/10 backdrop-blur-xl border border-white/20 rounded-3xl p-6 text-center text-white shadow-2xl">
+      <div class="w-14 h-14 rounded-2xl bg-white/15 flex items-center justify-center mx-auto mb-3">
+        <i data-lucide="lock" class="w-7 h-7 text-blue-200"></i>
+      </div>
+      <h2 class="text-lg font-extrabold">මුදල් පාලකය අගුළු දමා ඇත</h2>
+      <p class="text-[12px] text-blue-100 mt-1">ඔබගේ අංක 4 PIN කේතය ඇතුළත් කරන්න</p>
+      <input id="pin-unlock-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="mt-4 w-full text-center text-2xl tracking-[0.5em] font-bold py-3 rounded-2xl bg-white/15 border border-white/30 text-white placeholder-white/40" />
+      <p id="pin-error-msg" class="text-[11px] text-rose-300 mt-2 h-4"></p>
+      <button id="pin-unlock-btn" class="mt-3 w-full py-3 rounded-2xl bg-white text-blue-900 font-extrabold text-sm shadow-lg">විවෘත කරන්න (Unlock)</button>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toast-container" class="toast-container"></div>
+
+  <!-- Bottom Sheet Modal -->
+  <div id="sheet-backdrop" class="sheet-backdrop">
+    <div id="sheet-panel" class="sheet-panel">
+      <div class="sticky top-0 bg-white z-10 pt-2.5 pb-3 px-5 border-b border-slate-100 rounded-t-[24px]">
+        <div class="w-10 h-1 bg-slate-300 rounded-full mx-auto mb-3"></div>
+        <div class="flex items-center justify-between">
+          <h2 id="sheet-title" class="text-base font-bold text-slate-900">Modal Title</h2>
+          <button id="sheet-close-btn" class="w-8 h-8 rounded-full bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200">
+            <i data-lucide="x" class="w-4 h-4"></i>
+          </button>
+        </div>
+      </div>
+      <div id="sheet-body" class="p-5"></div>
+    </div>
+  </div>
+
+  <!-- Center Confirm Modal -->
+  <div id="confirm-backdrop" class="modal-center-backdrop">
+    <div class="bg-white w-full max-w-sm rounded-2xl p-5 shadow-2xl border border-slate-100">
+      <div class="flex items-start gap-3">
+        <div id="confirm-icon-wrap" class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+          <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+        </div>
+        <div class="flex-1">
+          <h3 id="confirm-title" class="text-[15px] font-bold text-slate-900">Confirm Action</h3>
+          <p id="confirm-message" class="text-[13px] text-slate-600 mt-1 leading-relaxed"></p>
+        </div>
+      </div>
+      <div class="grid grid-cols-2 gap-2.5 mt-5">
+        <button id="confirm-cancel-btn" class="py-2.5 px-4 rounded-xl bg-slate-100 text-slate-700 text-sm font-semibold">අවලංගු (Cancel)</button>
+        <button id="confirm-ok-btn" class="py-2.5 px-4 rounded-xl bg-rose-600 text-white text-sm font-semibold">තහවුරු (Confirm)</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      'use strict';
+
+      const STORAGE_KEY = 'lk_personal_finance_tracker_v1';
+      const SETTINGS_KEY = 'lk_pft_settings_v2';
+
+      const ACCOUNT_COLORS = [
+        { id: 'blue', label: 'Royal Blue', bg: 'bg-blue-600', soft: 'bg-blue-50', text: 'text-blue-700' },
+        { id: 'emerald', label: 'Emerald', bg: 'bg-emerald-600', soft: 'bg-emerald-50', text: 'text-emerald-700' },
+        { id: 'amber', label: 'Amber Gold', bg: 'bg-amber-500', soft: 'bg-amber-50', text: 'text-amber-700' },
+        { id: 'rose', label: 'Coral Red', bg: 'bg-rose-600', soft: 'bg-rose-50', text: 'text-rose-700' },
+        { id: 'indigo', label: 'Indigo', bg: 'bg-indigo-600', soft: 'bg-indigo-50', text: 'text-indigo-700' },
+        { id: 'slate', label: 'Slate', bg: 'bg-slate-700', soft: 'bg-slate-100', text: 'text-slate-700' },
+        { id: 'teal', label: 'Teal', bg: 'bg-teal-600', soft: 'bg-teal-50', text: 'text-teal-700' }
+      ];
+
+      function getDefaultState() {
+        return {
+          accounts: [
+            { id: 'acc_cash', name: 'Cash / අතේ මුදල්', type: 'cash', openingBalance: 0, color: 'emerald' },
+            { id: 'acc_boc', name: 'BOC (ලංකා බැංකුව)', type: 'bank', openingBalance: 0, color: 'amber' },
+            { id: 'acc_sampath', name: 'Sampath Bank', type: 'bank', openingBalance: 0, color: 'indigo' },
+            { id: 'acc_peoples', name: "People's Bank", type: 'bank', openingBalance: 0, color: 'rose' },
+            { id: 'acc_combank', name: 'Commercial Bank', type: 'bank', openingBalance: 0, color: 'blue' }
+          ],
+          categories: [
+            { id: 'cat_food', name: 'කෑම බීම / Food', type: 'expense', icon: 'utensils' },
+            { id: 'cat_travel', name: 'ගමන් වියදම් / Travel', type: 'expense', icon: 'bus' },
+            { id: 'cat_data', name: 'ඩේටා / Data & Reload', type: 'expense', icon: 'smartphone' },
+            { id: 'cat_study', name: 'අධ්‍යාපන / Study', type: 'expense', icon: 'book-open' },
+            { id: 'cat_bills', name: 'බිල්පත් / Bills', type: 'expense', icon: 'zap' },
+            { id: 'cat_shopping', name: 'සාප්පු / Shopping', type: 'expense', icon: 'shopping-bag' },
+            { id: 'cat_health', name: 'සෞඛ්‍ය / Health', type: 'expense', icon: 'heart-pulse' },
+            { id: 'cat_other_exp', name: 'වෙනත් / Other', type: 'expense', icon: 'tag' },
+            { id: 'cat_freelance', name: 'ව්‍යාපෘති / Freelance', type: 'income', icon: 'briefcase' },
+            { id: 'cat_business', name: 'ව්‍යාපාර / Sales', type: 'income', icon: 'store' },
+            { id: 'cat_gift', name: 'තෑගි / Allowance', type: 'income', icon: 'gift' },
+            { id: 'cat_other_inc', name: 'වෙනත් / Other Income', type: 'income', icon: 'coins' }
+          ],
+          transactions: [],
+          loans: [],
+          goals: []
+        };
+      }
+
+      function loadState() {
+        try {
+          const raw = localStorage.getItem(STORAGE_KEY);
+          if (!raw) return getDefaultState();
+          const parsed = JSON.parse(raw);
+          if (!parsed || !Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.loans)) {
+            return getDefaultState();
+          }
+          if (!Array.isArray(parsed.categories) || parsed.categories.length === 0) parsed.categories = getDefaultState().categories;
+          if (!Array.isArray(parsed.goals)) parsed.goals = [];
+          return parsed;
+        } catch (err) {
+          return getDefaultState();
+        }
+      }
+
+      function saveState() {
+        try {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+        } catch (err) {
+          showToast('දත්ත සුරැකීමේ ගැටළුවක් ඇති විය (Storage full/blocked)', 'error');
+        }
+      }
+
+      function loadSettings() {
+        const defaults = {
+          loanReminders: true,
+          lastNotifiedDate: '',
+          monthlyBudget: 0,
+          privacyMode: false,
+          pinCode: ''
+        };
+        try {
+          const raw = localStorage.getItem(SETTINGS_KEY);
+          if (!raw) return defaults;
+          return Object.assign(defaults, JSON.parse(raw));
+        } catch (e) {
+          return defaults;
+        }
+      }
+
+      function saveSettings(next) {
+        try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(next)); } catch (e) {}
+      }
+
+      let state = loadState();
+      let appSettings = loadSettings();
+
+      let activeTab = 'home';
+      let txFilterType = 'all';
+      let txFilterAccount = 'all';
+      let txSearchQuery = '';
+      let showLoanMovesInTx = false;
+      let loanSubTab = 'pending';
+      let summaryPeriod = 'month';
+      let expenseChartInstance = null;
+      let compareChartInstance = null;
+      let confirmCallback = null;
+      let deferredInstallPrompt = null;
+      let storagePersistent = null;
+      let swRegistered = false;
+
+      function uid(prefix) {
+        return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
+      }
+
+      function todayISO() {
+        const d = new Date();
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      }
+
+      function daysAgoISO(days) {
+        const d = new Date();
+        d.setDate(d.getDate() - days);
+        const pad = n => String(n).padStart(2, '0');
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+      }
+
+      function daysRemainingInMonth() {
+        const now = new Date();
+        const lastDay = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+        return Math.max(1, lastDay - now.getDate() + 1);
+      }
+
+      function formatRs(num, showSign = false) {
+        if (appSettings.privacyMode) return 'Rs. •••••';
+        const n = Number(num) || 0;
+        const abs = Math.abs(n);
+        const formatted = abs.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+        if (n < 0) return `-Rs. ${formatted}`;
+        if (showSign && n > 0) return `+Rs. ${formatted}`;
+        return `Rs. ${formatted}`;
+      }
+
+      function formatRsCompact(num) {
+        if (appSettings.privacyMode) return 'Rs. ••••';
+        const n = Number(num) || 0;
+        const abs = Math.abs(n);
+        const sign = n < 0 ? '-' : '';
+        if (abs % 1 === 0) return `${sign}Rs. ${abs.toLocaleString('en-LK')}`;
+        return `${sign}Rs. ${abs.toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      }
+
+      function formatRsRaw(num) {
+        const n = Number(num) || 0;
+        return `Rs. ${Math.abs(n).toLocaleString('en-LK', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+      }
+
+      function formatDateNice(iso) {
+        if (!iso) return '-';
+        const parts = iso.split('-');
+        if (parts.length !== 3) return iso;
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        const m = parseInt(parts[1], 10) - 1;
+        return `${parseInt(parts[2], 10)} ${months[m] || parts[1]} ${parts[0]}`;
+      }
+
+      function escapeHtml(str) {
+        return String(str ?? '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function getAccountById(id) { return state.accounts.find(a => a.id === id) || null; }
+      function getAccountColor(colorId) { return ACCOUNT_COLORS.find(c => c.id === colorId) || ACCOUNT_COLORS[0]; }
+      function getCategoryById(id) { return state.categories.find(c => c.id === id) || null; }
+
+      // ===== Core Auto-Updating Financial Logic =====
+      function computeAccountStats(accountId) {
+        const acc = getAccountById(accountId);
+        const opening = acc ? (Number(acc.openingBalance) || 0) : 0;
+        let income = 0, expense = 0, transferIn = 0, transferOut = 0, loansLent = 0, loanRepaymentsIn = 0;
+
+        for (const tx of state.transactions) {
+          const amt = Number(tx.amount) || 0;
+          if (tx.type === 'income' && tx.accountId === accountId) income += amt;
+          else if (tx.type === 'expense' && tx.accountId === accountId) expense += amt;
+          else if (tx.type === 'transfer') {
+            if (tx.accountId === accountId) transferOut += amt;
+            if (tx.toAccountId === accountId) transferIn += amt;
+          }
+        }
+
+        for (const loan of state.loans) {
+          if (loan.sourceAccountId === accountId) loansLent += (Number(loan.amount) || 0);
+          if (Array.isArray(loan.repayments)) {
+            for (const rep of loan.repayments) {
+              if (rep.destinationAccountId === accountId) loanRepaymentsIn += (Number(rep.amount) || 0);
+            }
+          }
+        }
+
+        const currentBalance = opening + income - expense + transferIn - transferOut - loansLent + loanRepaymentsIn;
+        return { opening, income, expense, transferIn, transferOut, loansLent, loanRepaymentsIn, currentBalance };
+      }
+
+      function getTotalCashAndBankBalance() {
+        return state.accounts.reduce((sum, acc) => sum + computeAccountStats(acc.id).currentBalance, 0);
+      }
+
+      function computeLoanInfo(loan) {
+        const total = Number(loan.amount) || 0;
+        const repaid = (Array.isArray(loan.repayments) ? loan.repayments : [])
+          .reduce((s, r) => s + (Number(r.amount) || 0), 0);
+        const remaining = Math.max(0, total - repaid);
+        let status = 'Pending', statusSi = 'ලැබෙන්න තියෙන';
+        if (remaining <= 0.001) { status = 'Settled'; statusSi = 'ලැබී ඇත'; }
+        else if (repaid > 0) { status = 'Partial'; statusSi = 'කොටසක් ලැබී ඇත'; }
+        const pct = total > 0 ? Math.min(100, Math.round((repaid / total) * 100)) : 0;
+        const isOverdue = status !== 'Settled' && loan.dueDate && loan.dueDate < todayISO();
+        return { total, repaid, remaining, status, statusSi, pct, isOverdue };
+      }
+
+      function getTotalPendingLoans() {
+        return state.loans.reduce((sum, l) => sum + computeLoanInfo(l).remaining, 0);
+      }
+
+      function getActivePendingLoanCount() {
+        return state.loans.filter(l => computeLoanInfo(l).status !== 'Settled').length;
+      }
+
+      function isInPeriod(dateStr, period) {
+        if (period === 'all') return true;
+        if (!dateStr) return false;
+        const now = new Date();
+        const [y, m, d] = dateStr.split('-').map(Number);
+        const target = new Date(y, m - 1, d);
+        if (period === 'month') {
+          return target.getFullYear() === now.getFullYear() && target.getMonth() === now.getMonth();
+        }
+        if (period === 'week') {
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          const day = today.getDay();
+          const diffToMon = (day === 0 ? 6 : day - 1);
+          const weekStart = new Date(today);
+          weekStart.setDate(today.getDate() - diffToMon);
+          const weekEnd = new Date(weekStart);
+          weekEnd.setDate(weekStart.getDate() + 6);
+          return target >= weekStart && target <= weekEnd;
+        }
+        return true;
+      }
+
+      function computeCashflow(period) {
+        let income = 0, expense = 0;
+        const expenseByCat = {};
+        for (const tx of state.transactions) {
+          if (!isInPeriod(tx.date, period)) continue;
+          const amt = Number(tx.amount) || 0;
+          if (tx.type === 'income') income += amt;
+          else if (tx.type === 'expense') {
+            expense += amt;
+            const cat = getCategoryById(tx.categoryId);
+            const label = cat ? cat.name : 'වෙනත් / Other';
+            expenseByCat[label] = (expenseByCat[label] || 0) + amt;
+          }
+        }
+        return { income, expense, net: income - expense, expenseByCat };
+      }
+
+      // ===== Notifications & Persistent Storage =====
+      function getNotificationStatus() {
+        if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
+        return Notification.permission;
+      }
+
+      async function sendAppNotification(title, body, tag = 'mudal-alert') {
+        try {
+          if (!('Notification' in window) || Notification.permission !== 'granted') return false;
+          if (navigator.serviceWorker && navigator.serviceWorker.controller) {
+            const reg = await navigator.serviceWorker.ready;
+            await reg.showNotification(title, {
+              body,
+              icon: '/icon-192.png',
+              badge: '/icon-192.png',
+              tag,
+              renotify: true
+            });
+            return true;
+          }
+          new Notification(title, { body, tag });
+          return true;
+        } catch (e) {
+          return false;
+        }
+      }
+
+      function getDueSoonOrOverdueLoans() {
+        const soonLimit = daysAgoISO(-3);
+        return state.loans
+          .map(l => ({ loan: l, info: computeLoanInfo(l) }))
+          .filter(x => x.info.status !== 'Settled' && x.loan.dueDate && x.loan.dueDate <= soonLimit)
+          .sort((a, b) => a.loan.dueDate.localeCompare(b.loan.dueDate));
+      }
+
+      async function checkAndNotifyDueLoans() {
+        if (!appSettings.loanReminders) return;
+        const today = todayISO();
+        if (appSettings.lastNotifiedDate === today) return;
+        const dueList = getDueSoonOrOverdueLoans();
+        if (dueList.length === 0) return;
+        const overdueCount = dueList.filter(x => x.loan.dueDate < today).length;
+        const msg = overdueCount > 0
+          ? `ප්‍රමාද වූ ණය ${overdueCount} ක් ඇතුළුව ණය ${dueList.length} ක් ආපසු ලැබිය යුතුයි.`
+          : `ඉදිරි දින 3 ඇතුළත ලැබිය යුතු ණය ${dueList.length} ක් තිබේ.`;
+        if (getNotificationStatus() === 'granted') {
+          const sent = await sendAppNotification('මුදල් පාලකය - ණය මතක් කිරීම', msg, 'loan-due-daily');
+          if (sent) {
+            appSettings.lastNotifiedDate = today;
+            saveSettings(appSettings);
+          }
+        }
+      }
+
+      async function checkStoragePersistence() {
+        try {
+          if (navigator.storage && navigator.storage.persisted) {
+            storagePersistent = await navigator.storage.persisted();
+          }
+        } catch (e) { storagePersistent = null; }
+      }
+
+      async function requestStoragePersistence() {
+        try {
+          if (!navigator.storage || !navigator.storage.persist) {
+            showToast('මෙම බ්‍රව්සරයේ Persistent Storage පහසුකම නොමැත', 'warn');
+            return;
+          }
+          const granted = await navigator.storage.persist();
+          storagePersistent = granted;
+          render();
+          showToast(granted ? 'දත්ත ස්ථිරව සුරැකීමට අවසර ලැබුණා!' : 'අවසරය නොලැබුණි — JSON Backup නිතිපතා ගන්න', granted ? 'success' : 'warn');
+        } catch (e) {
+          showToast('Storage අවසර ඉල්ලීමේදී ගැටළුවක් ඇති විය', 'error');
+        }
+      }
+
+      // ===== Toast & Modal Helpers =====
+      function showToast(message, type = 'success') {
+        const container = document.getElementById('toast-container');
+        const el = document.createElement('div');
+        el.className = 'toast-item';
+        const dotColor = type === 'error' ? 'bg-rose-400' : (type === 'warn' ? 'bg-amber-400' : 'bg-emerald-400');
+        el.innerHTML = `<span class="w-2 h-2 rounded-full ${dotColor} shrink-0"></span><span class="leading-snug">${escapeHtml(message)}</span>`;
+        container.appendChild(el);
+        setTimeout(() => {
+          el.style.opacity = '0';
+          el.style.transition = 'opacity 0.2s ease';
+          setTimeout(() => el.remove(), 220);
+        }, 2800);
+      }
+
+      function openConfirm({ title, message, okText = 'තහවුරු (Confirm)', danger = true, onConfirm }) {
+        document.getElementById('confirm-title').textContent = title;
+        document.getElementById('confirm-message').textContent = message;
+        const okBtn = document.getElementById('confirm-ok-btn');
+        okBtn.textContent = okText;
+        okBtn.className = danger
+          ? 'py-2.5 px-4 rounded-xl bg-rose-600 text-white text-sm font-semibold'
+          : 'py-2.5 px-4 rounded-xl bg-blue-600 text-white text-sm font-semibold';
+        const iconWrap = document.getElementById('confirm-icon-wrap');
+        iconWrap.className = danger
+          ? 'w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0'
+          : 'w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0';
+        confirmCallback = onConfirm;
+        document.getElementById('confirm-backdrop').classList.add('open');
+        refreshIcons();
+      }
+
+      function closeConfirm() {
+        document.getElementById('confirm-backdrop').classList.remove('open');
+        confirmCallback = null;
+      }
+
+      function openSheet(title, htmlContent) {
+        document.getElementById('sheet-title').textContent = title;
+        document.getElementById('sheet-body').innerHTML = htmlContent;
+        document.getElementById('sheet-backdrop').classList.add('open');
+        refreshIcons();
+      }
+
+      function closeSheet() {
+        document.getElementById('sheet-backdrop').classList.remove('open');
+      }
+
+      function refreshIcons() {
+        if (window.lucide && typeof window.lucide.createIcons === 'function') {
+          window.lucide.createIcons();
+        }
+      }
+
+      function updateHeaderControls() {
+        const eyeBtn = document.getElementById('privacy-toggle-btn');
+        if (eyeBtn) {
+          eyeBtn.innerHTML = `<i data-lucide="${appSettings.privacyMode ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
+          eyeBtn.className = appSettings.privacyMode
+            ? 'w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center'
+            : 'w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200';
+        }
+        const installBtn = document.getElementById('header-install-btn');
+        if (installBtn) {
+          installBtn.classList.toggle('hidden', !deferredInstallPrompt);
+          installBtn.classList.toggle('flex', Boolean(deferredInstallPrompt));
+        }
+      }
+
+      // ===== Render Engine =====
+      function render() {
+        document.querySelectorAll('.nav-item').forEach(btn => {
+          btn.classList.toggle('active', btn.dataset.tab === activeTab);
+        });
+        const pendingCount = getActivePendingLoanCount();
+        const dot = document.getElementById('nav-loans-dot');
+        if (dot) dot.classList.toggle('hidden', pendingCount === 0);
+
+        updateHeaderControls();
+        if (activeTab !== 'summary') destroyCharts();
+
+        const main = document.getElementById('main-content');
+        if (activeTab === 'home') main.innerHTML = renderHome();
+        else if (activeTab === 'transactions') main.innerHTML = renderTransactions();
+        else if (activeTab === 'accounts') main.innerHTML = renderAccounts();
+        else if (activeTab === 'loans') main.innerHTML = renderLoans();
+        else if (activeTab === 'summary') {
+          main.innerHTML = renderSummary();
+          setTimeout(renderSummaryCharts, 20);
+        }
+
+        bindDynamicEvents();
+        refreshIcons();
+      }
+
+      function renderHome() {
+        const totalBalance = getTotalCashAndBankBalance();
+        const pendingLoans = getTotalPendingLoans();
+        const pendingCount = getActivePendingLoanCount();
+        const monthFlow = computeCashflow('month');
+        const recentTx = [...state.transactions]
+          .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0))
+          .slice(0, 5);
+
+        const accountCardsHtml = state.accounts.map(acc => {
+          const stats = computeAccountStats(acc.id);
+          const col = getAccountColor(acc.color);
+          return `
+            <button data-action="goto-account" data-id="${escapeHtml(acc.id)}" class="card-tap shrink-0 w-[160px] bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm text-left">
+              <div class="flex items-center justify-between mb-2.5">
+                <div class="w-8 h-8 rounded-xl ${col.soft} ${col.text} flex items-center justify-center">
+                  <i data-lucide="${acc.type === 'cash' ? 'wallet' : 'landmark'}" class="w-4 h-4"></i>
+                </div>
+                <span class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">${acc.type === 'cash' ? 'Cash' : 'Bank'}</span>
+              </div>
+              <p class="text-[12px] font-semibold text-slate-600 truncate">${escapeHtml(acc.name)}</p>
+              <p class="text-[15px] font-bold mt-0.5 tabular-nums ${stats.currentBalance < 0 ? 'text-rose-600' : 'text-slate-900'}">${formatRsCompact(stats.currentBalance)}</p>
+            </button>
+          `;
+        }).join('');
+
+        // Monthly Budget Widget (ideal for irregular income)
+        const budgetLimit = Number(appSettings.monthlyBudget) || 0;
+        let budgetHtml = '';
+        if (budgetLimit > 0) {
+          const usedPct = Math.min(100, Math.round((monthFlow.expense / budgetLimit) * 100));
+          const remainingBudget = budgetLimit - monthFlow.expense;
+          const dailySafe = remainingBudget > 0 ? remainingBudget / daysRemainingInMonth() : 0;
+          const barCol = usedPct >= 95 ? 'bg-rose-500' : (usedPct >= 75 ? 'bg-amber-500' : 'bg-emerald-500');
+          budgetHtml = `
+            <section class="mt-4 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+              <div class="flex items-center justify-between mb-2">
+                <div>
+                  <h3 class="text-[13px] font-bold text-slate-800">මාසික වියදම් සීමාව (Monthly Limit)</h3>
+                  <p class="text-[10px] text-slate-400">දිනකට ආරක්ෂිත වියදම: <strong class="text-slate-700 tabular-nums">${formatRsCompact(Math.floor(dailySafe))}</strong></p>
+                </div>
+                <button data-action="open-budget-modal" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg">Edit</button>
+              </div>
+              <div class="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
+                <div class="h-full ${barCol} rounded-full transition-all" style="width: ${usedPct}%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2 text-[11px]">
+                <span class="text-slate-500">වියදම: <strong class="text-slate-800 tabular-nums">${formatRsCompact(monthFlow.expense)}</strong> (${usedPct}%)</span>
+                <span class="font-bold tabular-nums ${remainingBudget < 0 ? 'text-rose-600' : 'text-emerald-700'}">
+                  ${remainingBudget < 0 ? 'සීමාව ඉක්මවා ඇත!' : 'ඉතිරි: ' + formatRsCompact(remainingBudget)}
+                </span>
+              </div>
+            </section>
+          `;
+        } else {
+          budgetHtml = `
+            <button data-action="open-budget-modal" class="mt-4 w-full bg-white rounded-2xl px-4 py-3 border border-dashed border-blue-300 flex items-center justify-between text-left hover:bg-blue-50/40 transition-colors">
+              <div class="flex items-center gap-2.5">
+                <div class="w-8 h-8 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center">
+                  <i data-lucide="gauge" class="w-4 h-4"></i>
+                </div>
+                <div>
+                  <p class="text-[12px] font-bold text-slate-800">මාසික වියදම් සීමාවක් සකසන්න</p>
+                  <p class="text-[10px] text-slate-500">දිනකට වියදම් කළ හැකි ගාණ ස්වයංක්‍රීයව බලන්න</p>
+                </div>
+              </div>
+              <i data-lucide="chevron-right" class="w-4 h-4 text-blue-500"></i>
+            </button>
+          `;
+        }
+
+        // Savings Goals strip
+        const goalsHtml = state.goals.length > 0 ? `
+          <section class="mt-5">
+            <div class="flex items-center justify-between mb-2 px-0.5">
+              <h3 class="text-[13px] font-bold text-slate-800">ඉතිරි කිරීමේ ඉලක්ක (Savings Goals)</h3>
+              <button data-action="open-add-goal" class="text-[11px] font-semibold text-blue-600">+ Add</button>
+            </div>
+            <div class="space-y-2">
+              ${state.goals.map(g => {
+                const pct = g.target > 0 ? Math.min(100, Math.round((g.saved / g.target) * 100)) : 0;
+                return `
+                  <div class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm">
+                    <div class="flex items-center justify-between gap-2">
+                      <div class="min-w-0">
+                        <p class="text-[13px] font-bold text-slate-800 truncate">${escapeHtml(g.name)}</p>
+                        <p class="text-[11px] text-slate-500 tabular-nums">${formatRsCompact(g.saved)} / ${formatRsCompact(g.target)} (${pct}%)</p>
+                      </div>
+                      <div class="flex items-center gap-1 shrink-0">
+                        <button data-action="topup-goal" data-id="${escapeHtml(g.id)}" class="px-2.5 py-1 rounded-lg bg-emerald-50 text-emerald-700 text-[11px] font-bold">+ Save</button>
+                        <button data-action="delete-goal" data-id="${escapeHtml(g.id)}" class="w-7 h-7 rounded-lg bg-rose-50 text-rose-500 flex items-center justify-center"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                      </div>
+                    </div>
+                    <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden mt-2">
+                      <div class="h-full bg-emerald-500 rounded-full" style="width: ${pct}%"></div>
+                    </div>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          </section>
+        ` : '';
+
+        const hasNoActivity = state.transactions.length === 0 && state.loans.length === 0;
+
+        return `
+          <!-- Hero Total Balance Card -->
+          <section class="hero-gradient rounded-3xl p-5 text-white shadow-lg shadow-blue-900/15 relative overflow-hidden">
+            <div class="absolute -right-8 -top-8 w-36 h-36 rounded-full bg-white/10"></div>
+            <div class="absolute -left-10 -bottom-10 w-28 h-28 rounded-full bg-white/5"></div>
+            <div class="relative z-10">
+              <p class="text-[12px] text-blue-100 font-medium">මුළු මුදල් ශේෂය (Total Cash &amp; Bank Balance)</p>
+              <h2 class="text-[30px] font-extrabold tracking-tight mt-1 tabular-nums leading-tight">${formatRs(totalBalance)}</h2>
+              <div class="mt-4 flex items-center justify-between gap-2 flex-wrap">
+                <button data-action="goto-loans" class="inline-flex items-center gap-1.5 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors">
+                  <i data-lucide="hand-coins" class="w-3.5 h-3.5 text-amber-300"></i>
+                  <span>ලැබෙන්න තියෙන ණය: <strong class="text-white tabular-nums">${formatRsCompact(pendingLoans)}</strong></span>
+                  ${pendingCount > 0 ? `<span class="bg-amber-400 text-amber-950 rounded-full px-1.5 text-[10px] font-bold">${pendingCount}</span>` : ''}
+                </button>
+              </div>
+            </div>
+          </section>
+
+          <!-- Quick Action Buttons -->
+          <section class="grid grid-cols-4 gap-2 mt-4">
+            <button data-action="open-add-tx" data-type="income" class="card-tap bg-white border border-slate-200/80 rounded-2xl py-3 px-1.5 flex flex-col items-center gap-1.5 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="arrow-down-left" class="w-5 h-5"></i></div>
+              <span class="text-[11px] font-bold text-slate-700 leading-tight text-center">ලැබීම්</span>
+            </button>
+            <button data-action="open-add-tx" data-type="expense" class="card-tap bg-white border border-slate-200/80 rounded-2xl py-3 px-1.5 flex flex-col items-center gap-1.5 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="arrow-up-right" class="w-5 h-5"></i></div>
+              <span class="text-[11px] font-bold text-slate-700 leading-tight text-center">වියදම්</span>
+            </button>
+            <button data-action="open-add-tx" data-type="transfer" class="card-tap bg-white border border-slate-200/80 rounded-2xl py-3 px-1.5 flex flex-col items-center gap-1.5 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center"><i data-lucide="repeat" class="w-5 h-5"></i></div>
+              <span class="text-[11px] font-bold text-slate-700 leading-tight text-center">මාරු</span>
+            </button>
+            <button data-action="open-add-loan" class="card-tap bg-white border border-slate-200/80 rounded-2xl py-3 px-1.5 flex flex-col items-center gap-1.5 shadow-sm">
+              <div class="w-10 h-10 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="hand-coins" class="w-5 h-5"></i></div>
+              <span class="text-[11px] font-bold text-slate-700 leading-tight text-center">ණය දීම</span>
+            </button>
+          </section>
+
+          ${budgetHtml}
+
+          <!-- Accounts Horizontal Scroll -->
+          <section class="mt-5">
+            <div class="flex items-center justify-between mb-2.5 px-0.5">
+              <h3 class="text-[13px] font-bold text-slate-800">ගිණුම් (Accounts)</h3>
+              <button data-action="goto-tab" data-tab="accounts" class="text-[12px] font-semibold text-blue-600 flex items-center gap-0.5">
+                <span>සියල්ල</span>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            <div class="flex gap-3 overflow-x-auto hide-scrollbar pb-1 -mx-4 px-4">
+              ${accountCardsHtml}
+              <button data-action="open-add-account" class="card-tap shrink-0 w-[112px] bg-slate-100/80 border border-dashed border-slate-300 rounded-2xl p-3 flex flex-col items-center justify-center gap-1.5 text-slate-600">
+                <div class="w-8 h-8 rounded-full bg-white flex items-center justify-center shadow-sm"><i data-lucide="plus" class="w-4 h-4 text-blue-600"></i></div>
+                <span class="text-[11px] font-semibold text-center leading-tight">අලුත් ගිණුමක්</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- This Month Cashflow Strip -->
+          <section class="mt-5 bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-[13px] font-bold text-slate-800">මේ මාසයේ සාරාංශය (This Month)</h3>
+                <p class="text-[10px] text-slate-400">Transfers සහ ණය මෙයට ඇතුළත් නොවේ</p>
+              </div>
+              <button data-action="goto-tab" data-tab="summary" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-full">Charts</button>
+            </div>
+            <div class="grid grid-cols-3 gap-2">
+              <div class="bg-emerald-50/70 rounded-xl p-2.5">
+                <p class="text-[10px] font-semibold text-emerald-700">ලැබීම්</p>
+                <p class="text-[13px] font-bold text-emerald-700 mt-0.5 tabular-nums truncate">${formatRsCompact(monthFlow.income)}</p>
+              </div>
+              <div class="bg-rose-50/70 rounded-xl p-2.5">
+                <p class="text-[10px] font-semibold text-rose-700">වියදම්</p>
+                <p class="text-[13px] font-bold text-rose-700 mt-0.5 tabular-nums truncate">${formatRsCompact(monthFlow.expense)}</p>
+              </div>
+              <div class="bg-slate-50 rounded-xl p-2.5">
+                <p class="text-[10px] font-semibold text-slate-600">ශුද්ධ ඉතිරිය</p>
+                <p class="text-[13px] font-bold mt-0.5 tabular-nums truncate ${monthFlow.net < 0 ? 'text-rose-600' : 'text-blue-700'}">${formatRsCompact(monthFlow.net)}</p>
+              </div>
+            </div>
+          </section>
+
+          ${goalsHtml}
+
+          <!-- Recent Transactions -->
+          <section class="mt-5">
+            <div class="flex items-center justify-between mb-2.5 px-0.5">
+              <h3 class="text-[13px] font-bold text-slate-800">මෑත ගනුදෙනු (Recent)</h3>
+              <button data-action="goto-tab" data-tab="transactions" class="text-[12px] font-semibold text-blue-600 flex items-center gap-0.5">
+                <span>View All</span>
+                <i data-lucide="chevron-right" class="w-3.5 h-3.5"></i>
+              </button>
+            </div>
+            ${recentTx.length === 0 ? `
+              <div class="bg-white rounded-2xl p-6 border border-slate-200/80 text-center">
+                <div class="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center mx-auto mb-3"><i data-lucide="receipt" class="w-6 h-6"></i></div>
+                <p class="text-[14px] font-bold text-slate-800">තවම ගනුදෙනු සටහන් කර නැත</p>
+                <p class="text-[12px] text-slate-500 mt-1 leading-relaxed">පහළ <strong>+</strong> බොත්තම ඔබා ඔබේ පළමු ලැබීම, වියදම හෝ ණය සටහන් කරන්න.</p>
+                ${hasNoActivity ? `
+                  <button data-action="load-demo-data" class="mt-4 inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-blue-50 text-blue-700 text-[12px] font-semibold hover:bg-blue-100">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>ආදර්ශ දත්ත දමන්න (Load Demo Data)</span>
+                  </button>
+                ` : ''}
+              </div>
+            ` : `<div class="space-y-2.5">${recentTx.map(tx => renderTransactionRow(tx)).join('')}</div>`}
+          </section>
+        `;
+      }
+
+      function renderTransactionRow(tx) {
+        const isExp = tx.type === 'expense';
+        const isTrf = tx.type === 'transfer';
+        const acc = getAccountById(tx.accountId);
+        const toAcc = isTrf ? getAccountById(tx.toAccountId) : null;
+        const cat = getCategoryById(tx.categoryId);
+
+        let icon = 'arrow-down-left', iconBg = 'bg-emerald-50 text-emerald-600';
+        let title = cat ? cat.name : 'ලැබීම් / Income', amtClass = 'text-emerald-600', amtPrefix = '+';
+        let subAcc = acc ? acc.name : 'Unknown';
+
+        if (isExp) {
+          icon = cat ? (cat.icon || 'tag') : 'arrow-up-right';
+          iconBg = 'bg-rose-50 text-rose-600';
+          title = cat ? cat.name : 'වියදම් / Expense';
+          amtClass = 'text-rose-600';
+          amtPrefix = '-';
+        } else if (isTrf) {
+          icon = 'repeat';
+          iconBg = 'bg-blue-50 text-blue-600';
+          title = 'මාරු කිරීම / Transfer';
+          amtClass = 'text-blue-700';
+          amtPrefix = '';
+          subAcc = `${acc ? acc.name : '?'} → ${toAcc ? toAcc.name : '?'}`;
+        } else if (cat && cat.icon) {
+          icon = cat.icon;
+        }
+
+        return `
+          <div data-action="edit-tx" data-id="${escapeHtml(tx.id)}" class="card-tap cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center gap-3">
+            <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
+              <i data-lucide="${escapeHtml(icon)}" class="w-5 h-5"></i>
+            </div>
+            <div class="flex-1 min-w-0">
+              <p class="text-[13px] font-bold text-slate-800 truncate">${escapeHtml(title)}</p>
+              <p class="text-[11px] text-slate-500 truncate mt-0.5">${tx.note ? escapeHtml(tx.note) + ' · ' : ''}${escapeHtml(subAcc)}</p>
+              <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(tx.date)}</p>
+            </div>
+            <div class="text-right shrink-0">
+              <p class="text-[13px] font-bold tabular-nums ${amtClass}">${amtPrefix}${formatRsCompact(tx.amount)}</p>
+              ${isTrf ? `<span class="inline-block mt-0.5 text-[9px] font-semibold bg-blue-50 text-blue-600 px-1.5 py-0.5 rounded">Transfer</span>` : ''}
+            </div>
+          </div>
+        `;
+      }
+
+      function renderTransactions() {
+        const accountOptions = state.accounts.map(a =>
+          `<option value="${escapeHtml(a.id)}" ${txFilterAccount === a.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`
+        ).join('');
+
+        let items = state.transactions.map(tx => ({ kind: 'tx', date: tx.date, createdAt: tx.createdAt || 0, data: tx }));
+        if (showLoanMovesInTx && txFilterType === 'all') {
+          for (const loan of state.loans) {
+            items.push({ kind: 'loan_out', date: loan.dateLent, createdAt: loan.createdAt || 0, data: loan });
+            for (const rep of (loan.repayments || [])) {
+              items.push({ kind: 'loan_in', date: rep.date, createdAt: rep.createdAt || 0, data: rep, personName: loan.personName });
+            }
+          }
+        }
+
+        const filtered = items.filter(item => {
+          if (item.kind === 'tx') {
+            const tx = item.data;
+            if (txFilterType !== 'all' && tx.type !== txFilterType) return false;
+            if (txFilterAccount !== 'all') {
+              if (tx.type === 'transfer') {
+                if (tx.accountId !== txFilterAccount && tx.toAccountId !== txFilterAccount) return false;
+              } else if (tx.accountId !== txFilterAccount) return false;
+            }
+            if (txSearchQuery.trim()) {
+              const q = txSearchQuery.toLowerCase();
+              const cat = getCategoryById(tx.categoryId);
+              const acc = getAccountById(tx.accountId);
+              const toAcc = getAccountById(tx.toAccountId);
+              const hay = `${tx.note || ''} ${cat ? cat.name : ''} ${acc ? acc.name : ''} ${toAcc ? toAcc.name : ''} ${tx.type}`.toLowerCase();
+              if (!hay.includes(q)) return false;
+            }
+            return true;
+          } else if (item.kind === 'loan_out') {
+            if (txFilterAccount !== 'all' && item.data.sourceAccountId !== txFilterAccount) return false;
+            if (txSearchQuery.trim()) {
+              const hay = `${item.data.personName} ${item.data.note || ''} ණය loan`.toLowerCase();
+              if (!hay.includes(txSearchQuery.toLowerCase())) return false;
+            }
+            return true;
+          } else {
+            if (txFilterAccount !== 'all' && item.data.destinationAccountId !== txFilterAccount) return false;
+            if (txSearchQuery.trim()) {
+              const hay = `${item.personName} ${item.data.note || ''} ආපසු repayment loan`.toLowerCase();
+              if (!hay.includes(txSearchQuery.toLowerCase())) return false;
+            }
+            return true;
+          }
+        });
+
+        filtered.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
+
+        const listHtml = filtered.length === 0 ? `
+          <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center mt-4">
+            <i data-lucide="search-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+            <p class="text-[14px] font-bold text-slate-700">ගනුදෙනු හමු නොවීය</p>
+            <p class="text-[12px] text-slate-500 mt-1">Filter වෙනස් කරන්න හෝ නව ගනුදෙනුවක් එකතු කරන්න.</p>
+          </div>
+        ` : filtered.map(item => {
+          if (item.kind === 'tx') return renderTransactionRow(item.data);
+          if (item.kind === 'loan_out') {
+            const acc = getAccountById(item.data.sourceAccountId);
+            return `
+              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/50 rounded-2xl p-3.5 border border-amber-200/70 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><i data-lucide="hand-coins" class="w-5 h-5"></i></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-[13px] font-bold text-slate-800 truncate">ණය දුන්නා: ${escapeHtml(item.data.personName)}</p>
+                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(acc ? acc.name : '?')} · නොගණන් ගත් වියදම්</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-[13px] font-bold tabular-nums text-amber-700">-${formatRsCompact(item.data.amount)}</p>
+                  <span class="inline-block mt-0.5 text-[9px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Loan</span>
+                </div>
+              </div>
+            `;
+          } else {
+            const acc = getAccountById(item.data.destinationAccountId);
+            return `
+              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/40 rounded-2xl p-3.5 border border-amber-200/60 flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="undo-2" class="w-5 h-5"></i></div>
+                <div class="flex-1 min-w-0">
+                  <p class="text-[13px] font-bold text-slate-800 truncate">ණය ආපසු: ${escapeHtml(item.personName)}</p>
+                  <p class="text-[11px] text-slate-500 truncate mt-0.5">→ ${escapeHtml(acc ? acc.name : '?')} · නොගණන් ගත් ලැබීම්</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
+                </div>
+                <div class="text-right shrink-0">
+                  <p class="text-[13px] font-bold tabular-nums text-emerald-700">+${formatRsCompact(item.data.amount)}</p>
+                  <span class="inline-block mt-0.5 text-[9px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Repaid</span>
+                </div>
+              </div>
+            `;
+          }
+        }).join('');
+
+        return `
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">ගනුදෙනු (Transactions)</h2>
+              <p class="text-[11px] text-slate-500">${filtered.length} records</p>
+            </div>
+            <button data-action="open-add-tx" data-type="expense" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-[12px] font-semibold flex items-center gap-1 shadow-sm">
+              <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Add</span>
+            </button>
+          </div>
+
+          <div class="grid grid-cols-1 gap-2 mb-3">
+            <div class="relative">
+              <i data-lucide="search" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2"></i>
+              <input id="tx-search-input" type="text" value="${escapeHtml(txSearchQuery)}" placeholder="විස්තරය, වර්ගය හෝ ගිණුම සොයන්න..." class="w-full pl-9 pr-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" />
+            </div>
+            <div class="flex items-center gap-2">
+              <select id="tx-account-filter" class="flex-1 py-2 px-3 bg-white border border-slate-200 rounded-xl text-[12px] font-medium text-slate-700">
+                <option value="all" ${txFilterAccount === 'all' ? 'selected' : ''}>සියලු ගිණුම් (All Accounts)</option>
+                ${accountOptions}
+              </select>
+              <label class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-slate-600 shrink-0 cursor-pointer">
+                <input id="tx-show-loans-toggle" type="checkbox" ${showLoanMovesInTx ? 'checked' : ''} class="accent-amber-500 w-3.5 h-3.5" />
+                <span>ණය පෙන්වන්න</span>
+              </label>
+            </div>
+          </div>
+
+          <div class="flex gap-1.5 overflow-x-auto hide-scrollbar pb-2 mb-2">
+            ${[
+              { id: 'all', label: 'සියල්ල (All)' },
+              { id: 'income', label: 'ලැබීම්' },
+              { id: 'expense', label: 'වියදම්' },
+              { id: 'transfer', label: 'මාරු කිරීම්' }
+            ].map(p => `
+              <button data-action="set-tx-filter" data-filter="${p.id}" class="shrink-0 px-3.5 py-1.5 rounded-full text-[12px] font-semibold transition-colors ${
+                txFilterType === p.id ? 'bg-blue-600 text-white shadow-sm' : 'bg-white text-slate-600 border border-slate-200'
+              }">${p.label}</button>
+            `).join('')}
+          </div>
+
+          <div class="space-y-2.5">${listHtml}</div>
+        `;
+      }
+
+      function renderAccounts() {
+        const total = getTotalCashAndBankBalance();
+        const cards = state.accounts.map(acc => {
+          const st = computeAccountStats(acc.id);
+          const col = getAccountColor(acc.color);
+          return `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                  <div class="w-11 h-11 rounded-2xl ${col.soft} ${col.text} flex items-center justify-center shrink-0">
+                    <i data-lucide="${acc.type === 'cash' ? 'wallet' : 'landmark'}" class="w-5 h-5"></i>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 class="text-[15px] font-bold text-slate-900 truncate">${escapeHtml(acc.name)}</h3>
+                    <p class="text-[11px] text-slate-500">ආරම්භක ශේෂය: <span class="tabular-nums font-medium">${formatRsCompact(st.opening)}</span></p>
+                  </div>
+                </div>
+                <div class="flex items-center gap-1 shrink-0">
+                  <button data-action="edit-account" data-id="${escapeHtml(acc.id)}" class="w-8 h-8 rounded-lg bg-slate-50 text-slate-600 flex items-center justify-center hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                  <button data-action="delete-account" data-id="${escapeHtml(acc.id)}" class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center hover:bg-rose-100"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+                </div>
+              </div>
+              <div class="mt-3 pt-3 border-t border-slate-100 flex items-end justify-between">
+                <div>
+                  <p class="text-[10px] font-semibold uppercase tracking-wide text-slate-400">වත්මන් ශේෂය (Current Balance)</p>
+                  <p class="text-[20px] font-extrabold tabular-nums mt-0.5 ${st.currentBalance < 0 ? 'text-rose-600' : 'text-slate-900'}">${formatRs(st.currentBalance)}</p>
+                </div>
+                <button data-action="filter-tx-by-account" data-id="${escapeHtml(acc.id)}" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1.5 rounded-lg">ගනුදෙනු බලන්න</button>
+              </div>
+              <div class="grid grid-cols-3 gap-1.5 mt-3 text-[10px]">
+                <div class="bg-emerald-50/60 rounded-lg px-2 py-1.5">
+                  <span class="text-emerald-700 block">ලැබීම්</span>
+                  <span class="font-bold text-emerald-800 tabular-nums">${formatRsCompact(st.income + st.transferIn + st.loanRepaymentsIn)}</span>
+                </div>
+                <div class="bg-rose-50/60 rounded-lg px-2 py-1.5">
+                  <span class="text-rose-700 block">වියදම්/Transfer</span>
+                  <span class="font-bold text-rose-800 tabular-nums">${formatRsCompact(st.expense + st.transferOut)}</span>
+                </div>
+                <div class="bg-amber-50/60 rounded-lg px-2 py-1.5">
+                  <span class="text-amber-700 block">ණය දුන්</span>
+                  <span class="font-bold text-amber-800 tabular-nums">${formatRsCompact(st.loansLent)}</span>
+                </div>
+              </div>
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">ගිණුම් (Accounts)</h2>
+              <p class="text-[11px] text-slate-500">බැංකු ගිණුම් සහ අතේ මුදල්</p>
+            </div>
+            <button data-action="open-add-account" class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i><span>අලුත් ගිණුමක්</span>
+            </button>
+          </div>
+          <div class="hero-gradient rounded-2xl p-4 text-white mb-4 flex items-center justify-between shadow-md shadow-blue-900/10">
+            <div>
+              <p class="text-[11px] text-blue-100">මුළු වත්කම (Total Balance)</p>
+              <p class="text-[22px] font-extrabold tabular-nums mt-0.5">${formatRs(total)}</p>
+            </div>
+            <span class="inline-block bg-white/15 px-2.5 py-1 rounded-full text-[11px] font-semibold">${state.accounts.length} ගිණුම්</span>
+          </div>
+          <div class="space-y-3">${cards}</div>
+        `;
+      }
+
+      function renderLoans() {
+        const totalPending = getTotalPendingLoans();
+        const enriched = state.loans.map(l => ({ loan: l, info: computeLoanInfo(l) }));
+        const pendingItems = enriched.filter(x => x.info.status !== 'Settled')
+          .sort((a, b) => (a.loan.dueDate || '9999-12-31').localeCompare(b.loan.dueDate || '9999-12-31'));
+        const settledItems = enriched.filter(x => x.info.status === 'Settled')
+          .sort((a, b) => (b.loan.dateLent || '').localeCompare(a.loan.dateLent || ''));
+
+        const activeList = loanSubTab === 'pending' ? pendingItems : settledItems;
+
+        const cardsHtml = activeList.length === 0 ? `
+          <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center">
+            <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3"><i data-lucide="hand-coins" class="w-6 h-6"></i></div>
+            <p class="text-[14px] font-bold text-slate-800">${loanSubTab === 'pending' ? 'ලැබෙන්න තියෙන ණය නැත' : 'සම්පූර්ණයෙන් ලැබුණු ණය නැත'}</p>
+            <p class="text-[12px] text-slate-500 mt-1">යමෙකුට ණයට මුදල් දුන් විට ඉහළ බොත්තමෙන් සටහන් කරන්න.</p>
+          </div>
+        ` : activeList.map(({ loan, info }) => {
+          const srcAcc = getAccountById(loan.sourceAccountId);
+          const badgeClass = info.status === 'Settled'
+            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+            : (info.status === 'Partial' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200');
+          const barColor = info.status === 'Settled' ? 'bg-emerald-500' : (info.status === 'Partial' ? 'bg-blue-500' : 'bg-amber-400');
+
+          const repList = Array.isArray(loan.repayments) && loan.repayments.length > 0 ? `
+            <div class="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
+              <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">ආපසු ලැබීම් (${loan.repayments.length})</p>
+              ${loan.repayments.map(rep => {
+                const dest = getAccountById(rep.destinationAccountId);
+                return `
+                  <div class="flex items-center justify-between text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5">
+                    <div class="min-w-0 truncate">
+                      <span class="font-semibold text-emerald-700 tabular-nums">+${formatRsCompact(rep.amount)}</span>
+                      <span class="text-slate-500"> → ${escapeHtml(dest ? dest.name : '?')}</span>
+                      <span class="text-slate-400"> · ${formatDateNice(rep.date)}</span>
+                    </div>
+                    <button data-action="delete-repayment" data-loan-id="${escapeHtml(loan.id)}" data-rep-id="${escapeHtml(rep.id)}" class="text-rose-500 p-1 shrink-0"><i data-lucide="x" class="w-3.5 h-3.5"></i></button>
+                  </div>
+                `;
+              }).join('')}
+            </div>
+          ` : '';
+
+          return `
+            <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <h3 class="text-[15px] font-bold text-slate-900 truncate">${escapeHtml(loan.personName)}</h3>
+                    <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}">${info.status} · ${info.statusSi}</span>
+                  </div>
+                  <p class="text-[11px] text-slate-500 mt-0.5">දුන් දිනය: ${formatDateNice(loan.dateLent)} · ${escapeHtml(srcAcc ? srcAcc.name : '?')}</p>
+                  ${loan.dueDate ? `<p class="text-[11px] mt-0.5 ${info.isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-500'}">ආපසු දෙන දිනය: ${formatDateNice(loan.dueDate)} ${info.isOverdue ? '(ප්‍රමාදයි / Overdue)' : ''}</p>` : ''}
+                  ${loan.note ? `<p class="text-[11px] text-slate-600 mt-1 italic">"${escapeHtml(loan.note)}"</p>` : ''}
+                </div>
+                <button data-action="delete-loan" data-id="${escapeHtml(loan.id)}" class="w-8 h-8 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center shrink-0"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
+              </div>
+
+              <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-50 rounded-xl p-2.5 text-center">
+                <div><p class="text-[10px] text-slate-500">දුන් ගාණ</p><p class="text-[12px] font-bold text-slate-800 tabular-nums">${formatRsCompact(info.total)}</p></div>
+                <div><p class="text-[10px] text-slate-500">ලැබුණු</p><p class="text-[12px] font-bold text-emerald-600 tabular-nums">${formatRsCompact(info.repaid)}</p></div>
+                <div><p class="text-[10px] text-slate-500">ඉතිරි</p><p class="text-[12px] font-bold tabular-nums ${info.remaining > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatRsCompact(info.remaining)}</p></div>
+              </div>
+
+              <div class="mt-2.5"><div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${barColor} rounded-full transition-all" style="width: ${info.pct}%"></div></div></div>
+              ${repList}
+
+              ${info.status !== 'Settled' ? `
+                <div class="grid grid-cols-5 gap-2 mt-3">
+                  <button data-action="open-repayment" data-id="${escapeHtml(loan.id)}" class="col-span-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>ආපසු ලැබීමක් (Repay)</span>
+                  </button>
+                  <button data-action="whatsapp-remind" data-id="${escapeHtml(loan.id)}" class="col-span-1 py-2.5 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200 flex items-center justify-center" title="WhatsApp මතක් කිරීම">
+                    <i data-lucide="message-circle" class="w-4 h-4"></i>
+                  </button>
+                </div>
+              ` : ''}
+            </div>
+          `;
+        }).join('');
+
+        return `
+          <div class="flex items-center justify-between mb-3">
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900">ණය (Loans / IOU)</h2>
+              <p class="text-[11px] text-slate-500">ණය දුන් සහ ආපසු ලැබුණු මුදල්</p>
+            </div>
+            <button data-action="open-add-loan" class="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i><span>ණය දීමක්</span>
+            </button>
+          </div>
+          <div class="bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl p-4 text-white mb-4 shadow-md shadow-amber-500/20">
+            <p class="text-[11px] font-medium text-amber-50">ලැබෙන්න තියෙන මුළු ගාණ (Total Pending to Receive)</p>
+            <div class="flex items-end justify-between mt-1">
+              <p class="text-[26px] font-extrabold tabular-nums leading-tight">${formatRs(totalPending)}</p>
+              <span class="bg-white/20 px-2.5 py-1 rounded-full text-[11px] font-semibold">${pendingItems.length} Pending</span>
+            </div>
+            <p class="text-[10px] text-amber-100 mt-2">මෙම මුදල් වියදම් ලෙස සාරාංශයේ ගණන් නොගනී.</p>
+          </div>
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-4">
+            <button data-action="set-loan-tab" data-tab="pending" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Pending (ලැබෙන්න තියෙන) · ${pendingItems.length}</button>
+            <button data-action="set-loan-tab" data-tab="settled" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'settled' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Settled (ලැබුණු) · ${settledItems.length}</button>
+          </div>
+          <div class="space-y-3">${cardsHtml}</div>
+        `;
+      }
+
+      function renderSummary() {
+        const flow = computeCashflow(summaryPeriod);
+        const catEntries = Object.entries(flow.expenseByCat).sort((a, b) => b[1] - a[1]);
+
+        return `
+          <div class="mb-3">
+            <h2 class="text-lg font-extrabold text-slate-900">සාරාංශය සහ සැකසුම් (Summary)</h2>
+            <p class="text-[11px] text-slate-500">Transfers සහ ණය මෙම සාරාංශයෙන් බැහැර කර ඇත</p>
+          </div>
+
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-4">
+            ${[
+              { id: 'week', label: 'මේ සතිය' },
+              { id: 'month', label: 'මේ මාසය' },
+              { id: 'all', label: 'සියල්ල' }
+            ].map(p => `
+              <button data-action="set-summary-period" data-period="${p.id}" class="py-2 rounded-lg text-[12px] font-bold transition-all ${
+                summaryPeriod === p.id ? 'bg-white text-blue-700 shadow-sm' : 'text-slate-600'
+              }">${p.label}</button>
+            `).join('')}
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 mb-4">
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+              <p class="text-[10px] font-semibold text-emerald-600">ලැබීම්</p>
+              <p class="text-[13px] font-extrabold text-emerald-700 mt-1 tabular-nums truncate">${formatRsCompact(flow.income)}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+              <p class="text-[10px] font-semibold text-rose-600">වියදම්</p>
+              <p class="text-[13px] font-extrabold text-rose-700 mt-1 tabular-nums truncate">${formatRsCompact(flow.expense)}</p>
+            </div>
+            <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
+              <p class="text-[10px] font-semibold text-slate-500">ශුද්ධ ප්‍රවාහය</p>
+              <p class="text-[13px] font-extrabold mt-1 tabular-nums truncate ${flow.net < 0 ? 'text-rose-600' : 'text-blue-700'}">${formatRsCompact(flow.net)}</p>
+            </div>
+          </div>
+
+          <!-- Expense Breakdown Chart -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <h3 class="text-[13px] font-bold text-slate-800 mb-3">වියදම් වර්ගීකරණය (Expense Breakdown)</h3>
+            ${catEntries.length === 0 ? `
+              <div class="h-44 flex flex-col items-center justify-center text-slate-400 text-[12px]">
+                <i data-lucide="pie-chart" class="w-8 h-8 mb-2 opacity-40"></i>
+                <span>මෙම කාලය තුළ වියදම් සටහන් කර නැත</span>
+              </div>
+            ` : `
+              <div class="relative h-60"><canvas id="expense-chart"></canvas></div>
+              <div class="mt-3 space-y-1.5">
+                ${catEntries.map(([name, val]) => {
+                  const pct = flow.expense > 0 ? Math.round((val / flow.expense) * 100) : 0;
+                  return `
+                    <div class="flex items-center justify-between text-[12px] py-1 border-b border-slate-50 last:border-0">
+                      <span class="text-slate-700 font-medium truncate pr-2">${escapeHtml(name)}</span>
+                      <span class="font-bold text-slate-900 tabular-nums shrink-0">${formatRsCompact(val)} <span class="text-[10px] text-slate-400 font-medium">(${pct}%)</span></span>
+                    </div>
+                  `;
+                }).join('')}
+              </div>
+            `}
+          </div>
+
+          <!-- Income vs Expense Bar Chart -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <h3 class="text-[13px] font-bold text-slate-800 mb-3">ලැබීම් සහ වියදම් සංසන්දනය (Income vs Expense)</h3>
+            <div class="relative h-56"><canvas id="compare-chart"></canvas></div>
+          </div>
+
+          <!-- Savings Goals Quick Add -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4 flex items-center justify-between">
+            <div>
+              <h3 class="text-[13px] font-bold text-slate-800">ඉතිරි කිරීමේ ඉලක්ක (Savings Goals)</h3>
+              <p class="text-[11px] text-slate-500">දැනට ඉලක්ක ${state.goals.length} ක් ඇත</p>
+            </div>
+            <button data-action="open-add-goal" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[12px] font-bold">+ Goal</button>
+          </div>
+
+          <!-- Custom Categories -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <div class="flex items-center justify-between mb-2">
+              <h3 class="text-[13px] font-bold text-slate-800">වර්ග කළමනාකරණය (Categories)</h3>
+              <button data-action="open-add-category" class="text-[11px] font-semibold text-blue-600 bg-blue-50 px-2.5 py-1 rounded-lg flex items-center gap-1"><i data-lucide="plus" class="w-3 h-3"></i> Add</button>
+            </div>
+            <div class="flex flex-wrap gap-1.5 mt-2">
+              ${state.categories.map(c => `
+                <span class="inline-flex items-center gap-1 text-[11px] font-medium px-2.5 py-1 rounded-full border ${
+                  c.type === 'income' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : 'bg-rose-50 text-rose-700 border-rose-200'
+                }">
+                  ${escapeHtml(c.name)}
+                  <button data-action="delete-category" data-id="${escapeHtml(c.id)}" class="opacity-60 hover:opacity-100 ml-0.5">×</button>
+                </span>
+              `).join('')}
+            </div>
+          </div>
+
+          <!-- Phone Permissions, Security & PWA Status -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <h3 class="text-[13px] font-bold text-slate-800 mb-1">ඇප් සැකසුම් (Notifications, Security &amp; Storage)</h3>
+            <p class="text-[11px] text-slate-500 mb-3">පෝන් එකේ Notification, PIN Lock සහ Storage ආරක්ෂාව.</p>
+            <div class="space-y-2.5">
+              ${deferredInstallPrompt ? `
+                <button data-action="install-pwa" class="w-full py-2.5 px-4 rounded-xl hero-gradient text-white text-[13px] font-bold flex items-center justify-center gap-2 shadow-sm">
+                  <i data-lucide="smartphone" class="w-4 h-4"></i>
+                  <span>Install App (පෝන් එකට දාගන්න)</span>
+                </button>
+              ` : ''}
+
+              <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                <div class="min-w-0 pr-2">
+                  <p class="text-[12px] font-bold text-slate-800">Notifications (ණය මතක් කිරීම්)</p>
+                  <p class="text-[10px] text-slate-500 mt-0.5">තත්ත්වය: <strong>${getNotificationStatus() === 'granted' ? 'සක්‍රීයයි (Allowed)' : (getNotificationStatus() === 'denied' ? 'අවහිරයි (Blocked)' : (getNotificationStatus() === 'unsupported' ? 'සහාය නොදක්වයි' : 'අවසර දී නැත'))}</strong></p>
+                </div>
+                ${getNotificationStatus() === 'granted'
+                  ? `<button data-action="test-notification" class="shrink-0 px-3 py-1.5 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">Test</button>`
+                  : `<button data-action="enable-notifications" class="shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-bold">Enable</button>`}
+              </div>
+
+              <label class="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-200/70 cursor-pointer">
+                <span class="text-[12px] font-medium text-slate-700">Due/Overdue ණය ස්වයංක්‍රීයව මතක් කරන්න</span>
+                <input id="setting-loan-reminders" type="checkbox" ${appSettings.loanReminders ? 'checked' : ''} class="accent-blue-600 w-4 h-4" />
+              </label>
+
+              <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                <div class="min-w-0 pr-2">
+                  <p class="text-[12px] font-bold text-slate-800">4-Digit PIN Lock (ආරක්ෂක අගුළ)</p>
+                  <p class="text-[10px] text-slate-500 mt-0.5">තත්ත්වය: <strong>${appSettings.pinCode ? 'සක්‍රීයයි (PIN Set)' : 'අක්‍රීයයි (Off)'}</strong></p>
+                </div>
+                <button data-action="open-pin-modal" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold">${appSettings.pinCode ? 'Change/Off' : 'Set PIN'}</button>
+              </div>
+
+              <div class="flex items-center justify-between bg-slate-50 rounded-xl p-3 border border-slate-200/70">
+                <div class="min-w-0 pr-2">
+                  <p class="text-[12px] font-bold text-slate-800">Phone Persistent Storage</p>
+                  <p class="text-[10px] text-slate-500 mt-0.5">තත්ත්වය: <strong>${storagePersistent === true ? 'ආරක්ෂිතයි (Protected)' : (storagePersistent === false ? 'සාමාන්‍ය (Standard)' : 'පරීක්ෂා කරන්න')}</strong> · SW: <strong>${swRegistered ? 'Active' : 'Local'}</strong></p>
+                </div>
+                <button data-action="request-storage" class="shrink-0 px-3 py-1.5 rounded-lg bg-white border border-slate-200 text-slate-700 text-[11px] font-bold">Protect</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Data Backup & Restore -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
+            <h3 class="text-[13px] font-bold text-slate-800 mb-1">දත්ත සුරැකීම (Backup &amp; Restore)</h3>
+            <p class="text-[11px] text-slate-500 mb-3">සියලු දත්ත ඔබගේ දුරකථනයේ ස්වයංක්‍රීයව සුරැකේ.</p>
+            <div class="grid grid-cols-1 gap-2">
+              <button data-action="export-json" class="w-full py-2.5 px-4 rounded-xl bg-blue-50 text-blue-700 border border-blue-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="download" class="w-4 h-4"></i><span>Export JSON Backup (සම්පූර්ණ Backup)</span></button>
+              <label class="w-full py-2.5 px-4 rounded-xl bg-slate-50 text-slate-700 border border-slate-200 text-[13px] font-semibold flex items-center justify-center gap-2 cursor-pointer">
+                <i data-lucide="upload" class="w-4 h-4"></i><span>Import JSON Backup (දත්ත Restore)</span>
+                <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
+              </label>
+              <button data-action="export-csv" class="w-full py-2.5 px-4 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>Export CSV (Excel / Google Sheets)</span></button>
+              <button data-action="load-demo-data" class="w-full py-2.5 px-4 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Load Demo Data (ආදර්ශ දත්ත)</span></button>
+              <button data-action="reset-all" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200/80 text-[13px] font-semibold flex items-center justify-center gap-2 mt-1"><i data-lucide="trash-2" class="w-4 h-4"></i><span>Reset All Data (සියලු දත්ත මකන්න)</span></button>
+            </div>
+          </div>
+        `;
+      }
+
+      function destroyCharts() {
+        if (expenseChartInstance) { expenseChartInstance.destroy(); expenseChartInstance = null; }
+        if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
+      }
+
+      function renderSummaryCharts() {
+        destroyCharts();
+        if (typeof window.Chart === 'undefined') return;
+        const flow = computeCashflow(summaryPeriod);
+
+        const expCanvas = document.getElementById('expense-chart');
+        if (expCanvas) {
+          const entries = Object.entries(flow.expenseByCat).sort((a, b) => b[1] - a[1]);
+          if (entries.length > 0) {
+            const palette = ['#E11D48', '#2563EB', '#F59E0B', '#059669', '#7C3AED', '#0EA5E9', '#EC4899', '#64748B'];
+            expenseChartInstance = new Chart(expCanvas, {
+              type: 'doughnut',
+              data: {
+                labels: entries.map(e => e[0]),
+                datasets: [{ data: entries.map(e => e[1]), backgroundColor: entries.map((_, i) => palette[i % palette.length]), borderWidth: 2, borderColor: '#FFFFFF' }]
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                cutout: '62%',
+                plugins: {
+                  legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } } },
+                  tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${formatRs(ctx.parsed)}` } }
+                }
+              }
+            });
+          }
+        }
+
+        const cmpCanvas = document.getElementById('compare-chart');
+        if (cmpCanvas) {
+          compareChartInstance = new Chart(cmpCanvas, {
+            type: 'bar',
+            data: {
+              labels: ['ලැබීම් (Income)', 'වියදම් (Expense)'],
+              datasets: [{ label: 'Amount (Rs.)', data: [flow.income, flow.expense], backgroundColor: ['#10B981', '#F43F5E'], borderRadius: 10, maxBarThickness: 72 }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: { callbacks: { label: ctx => ` ${formatRs(ctx.parsed.y)}` } }
+              },
+              scales: {
+                y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 10 }, callback: v => appSettings.privacyMode ? '•••' : 'Rs. ' + Number(v).toLocaleString('en-LK') } },
+                x: { grid: { display: false }, ticks: { font: { size: 11, weight: 'bold' } } }
+              }
+            }
+          });
+        }
+      }
+
+      // ===== Modals & Forms =====
+      function bindAmountChips(inputId) {
+        document.querySelectorAll('[data-add-amt]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const inp = document.getElementById(inputId);
+            if (!inp) return;
+            const cur = parseFloat(inp.value) || 0;
+            inp.value = (cur + parseFloat(btn.dataset.addAmt)).toFixed(0);
+            inp.focus();
+          });
+        });
+      }
+
+      function quickChipsHtml() {
+        return `
+          <div class="flex gap-1.5 mt-1.5 flex-wrap">
+            ${[100, 500, 1000, 5000].map(v => `<button type="button" data-add-amt="${v}" class="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-bold tabular-nums">+${v.toLocaleString()}</button>`).join('')}
+          </div>
+        `;
+      }
+
+      function openQuickAddChooser() {
+        openSheet('නව සටහනක් (Quick Add)', `
+          <div class="grid grid-cols-2 gap-3">
+            <button data-chooser="income" class="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80 flex flex-col items-center gap-2 text-emerald-700 font-bold text-[13px]">
+              <div class="w-11 h-11 rounded-xl bg-emerald-600 text-white flex items-center justify-center"><i data-lucide="arrow-down-left" class="w-5 h-5"></i></div>
+              <span>ලැබීම් (Income)</span>
+            </button>
+            <button data-chooser="expense" class="p-4 rounded-2xl bg-rose-50 border border-rose-200/80 flex flex-col items-center gap-2 text-rose-700 font-bold text-[13px]">
+              <div class="w-11 h-11 rounded-xl bg-rose-600 text-white flex items-center justify-center"><i data-lucide="arrow-up-right" class="w-5 h-5"></i></div>
+              <span>වියදම් (Expense)</span>
+            </button>
+            <button data-chooser="transfer" class="p-4 rounded-2xl bg-blue-50 border border-blue-200/80 flex flex-col items-center gap-2 text-blue-700 font-bold text-[13px]">
+              <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="repeat" class="w-5 h-5"></i></div>
+              <span>මාරු කිරීම (Transfer)</span>
+            </button>
+            <button data-chooser="loan" class="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex flex-col items-center gap-2 text-amber-800 font-bold text-[13px]">
+              <div class="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center"><i data-lucide="hand-coins" class="w-5 h-5"></i></div>
+              <span>ණය දීම (Lend)</span>
+            </button>
+          </div>
+        `);
+        document.querySelectorAll('[data-chooser]').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const c = btn.dataset.chooser;
+            if (c === 'loan') openLoanForm();
+            else openTransactionForm(c);
+          });
+        });
+      }
+
+      function openTransactionForm(defaultType = 'expense', existingTx = null) {
+        if (state.accounts.length === 0) {
+          showToast('පළමුව ගිණුමක් එක් කරන්න', 'warn');
+          openAccountForm();
+          return;
+        }
+        const tx = existingTx || {
+          type: defaultType,
+          amount: '',
+          date: todayISO(),
+          categoryId: '',
+          accountId: state.accounts[0].id,
+          toAccountId: state.accounts.length > 1 ? state.accounts[1].id : state.accounts[0].id,
+          note: ''
+        };
+        const isEdit = Boolean(existingTx);
+        let currentType = tx.type;
+
+        function buildFormHtml(type) {
+          const cats = state.categories.filter(c => c.type === type);
+          const accOpts = (selectedId) => state.accounts.map(a =>
+            `<option value="${escapeHtml(a.id)}" ${a.id === selectedId ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRsCompact(computeAccountStats(a.id).currentBalance)})</option>`
+          ).join('');
+          const catOpts = cats.map(c =>
+            `<option value="${escapeHtml(c.id)}" ${c.id === tx.categoryId ? 'selected' : ''}>${escapeHtml(c.name)}</option>`
+          ).join('');
+
+          return `
+            <form id="tx-form" class="space-y-3.5">
+              <div class="grid grid-cols-3 gap-1.5 bg-slate-100 p-1 rounded-xl">
+                <button type="button" data-tx-type="income" class="py-2 rounded-lg text-[12px] font-bold transition-all ${type === 'income' ? 'bg-emerald-600 text-white shadow-sm' : 'text-slate-600'}">ලැබීම්</button>
+                <button type="button" data-tx-type="expense" class="py-2 rounded-lg text-[12px] font-bold transition-all ${type === 'expense' ? 'bg-rose-600 text-white shadow-sm' : 'text-slate-600'}">වියදම්</button>
+                <button type="button" data-tx-type="transfer" class="py-2 rounded-lg text-[12px] font-bold transition-all ${type === 'transfer' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-600'}">මාරු</button>
+              </div>
+              <div>
+                <label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල / Amount (Rs.)</label>
+                <input id="tx-amount" type="number" step="0.01" min="0.01" required value="${escapeHtml(tx.amount)}" placeholder="0.00" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl" />
+                ${quickChipsHtml()}
+              </div>
+              ${type === 'transfer' ? `
+                <div class="grid grid-cols-1 gap-3">
+                  <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් ගන්නා ගිණුම (From)</label><select id="tx-account" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts(tx.accountId)}</select></div>
+                  <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් දමන ගිණුම (To)</label><select id="tx-to-account" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts(tx.toAccountId)}</select></div>
+                </div>
+                <p class="text-[11px] text-blue-700 bg-blue-50 px-3 py-2 rounded-xl">මාරු කිරීම් ගිණුම් දෙකේම ශේෂය යාවත්කාලීන කරන අතර ලැබීම්/වියදම් ලෙස සාරාංශයේ ගණන් නොගනී.</p>
+              ` : `
+                <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ගිණුම (Account)</label><select id="tx-account" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts(tx.accountId)}</select></div>
+                <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">වර්ගය (Category)</label><select id="tx-category" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${catOpts}</select></div>
+              `}
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දිනය (Date)</label><input id="tx-date" type="date" required value="${escapeHtml(tx.date || todayISO())}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">විස්තරය (Note / Description)</label><input id="tx-note" type="text" value="${escapeHtml(tx.note || '')}" placeholder="උදා: දවල් කෑම, ATM withdrawal..." class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+              <div class="pt-1 flex gap-2">
+                ${isEdit ? `<button type="button" id="tx-delete-btn" class="px-4 py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-[13px]"><i data-lucide="trash-2" class="w-4 h-4"></i></button>` : ''}
+                <button type="submit" class="flex-1 py-3 rounded-xl ${type === 'income' ? 'bg-emerald-600' : (type === 'transfer' ? 'bg-blue-600' : 'bg-rose-600')} text-white font-bold text-[14px] shadow-sm">${isEdit ? 'යාවත්කාලීන කරන්න (Update)' : 'සුරකින්න (Save)'}</button>
+              </div>
+            </form>
+          `;
+        }
+
+        function mountForm(type) {
+          currentType = type;
+          openSheet(isEdit ? 'ගනුදෙනුව සංස්කරණය (Edit)' : 'නව ගනුදෙනුවක් (New Transaction)', buildFormHtml(type));
+          bindAmountChips('tx-amount');
+
+          document.querySelectorAll('[data-tx-type]').forEach(btn => {
+            btn.addEventListener('click', () => {
+              tx.amount = document.getElementById('tx-amount')?.value || '';
+              tx.date = document.getElementById('tx-date')?.value || todayISO();
+              tx.note = document.getElementById('tx-note')?.value || '';
+              tx.accountId = document.getElementById('tx-account')?.value || tx.accountId;
+              const toEl = document.getElementById('tx-to-account');
+              if (toEl) tx.toAccountId = toEl.value;
+              mountForm(btn.dataset.txType);
+            });
+          });
+
+          const delBtn = document.getElementById('tx-delete-btn');
+          if (delBtn) {
+            delBtn.addEventListener('click', () => {
+              openConfirm({
+                title: 'ගනුදෙනුව මකන්නද?',
+                message: 'මෙම ගනුදෙනුව මකා දැමූ විට ගිණුම් ශේෂය ස්වයංක්‍රීයව නැවත ගණනය වේ.',
+                onConfirm: () => {
+                  state.transactions = state.transactions.filter(t => t.id !== existingTx.id);
+                  saveState(); closeSheet(); render(); showToast('ගනුදෙනුව මකා දමන ලදී');
+                }
+              });
+            });
+          }
+
+          document.getElementById('tx-form').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const amount = parseFloat(document.getElementById('tx-amount').value);
+            if (!amount || amount <= 0) { showToast('කරුණාකර නිවැරදි මුදලක් ඇතුළත් කරන්න', 'error'); return; }
+            const accountId = document.getElementById('tx-account').value;
+            const date = document.getElementById('tx-date').value || todayISO();
+            const note = document.getElementById('tx-note').value.trim();
+
+            if (currentType === 'transfer') {
+              const toAccountId = document.getElementById('tx-to-account').value;
+              if (accountId === toAccountId) { showToast('From සහ To ගිණුම් දෙක වෙනස් විය යුතුයි', 'error'); return; }
+              const payload = { id: isEdit ? existingTx.id : uid('tx'), type: 'transfer', amount, date, categoryId: 'transfer', accountId, toAccountId, note, createdAt: isEdit ? existingTx.createdAt : Date.now() };
+              if (isEdit) { const idx = state.transactions.findIndex(t => t.id === existingTx.id); if (idx >= 0) state.transactions[idx] = payload; }
+              else state.transactions.push(payload);
+            } else {
+              const categoryId = document.getElementById('tx-category').value;
+              const payload = { id: isEdit ? existingTx.id : uid('tx'), type: currentType, amount, date, categoryId, accountId, toAccountId: '', note, createdAt: isEdit ? existingTx.createdAt : Date.now() };
+              if (isEdit) { const idx = state.transactions.findIndex(t => t.id === existingTx.id); if (idx >= 0) state.transactions[idx] = payload; }
+              else state.transactions.push(payload);
+            }
+            saveState(); closeSheet(); render(); showToast(isEdit ? 'ගනුදෙනුව යාවත්කාලීන කරන ලදී' : 'ගනුදෙනුව සුරකින ලදී');
+          });
+        }
+        mountForm(currentType);
+      }
+
+      function openAccountForm(existingAcc = null) {
+        const isEdit = Boolean(existingAcc);
+        const acc = existingAcc || { name: '', type: 'bank', openingBalance: 0, color: 'blue' };
+        const colorSwatches = ACCOUNT_COLORS.map(c => `
+          <label class="cursor-pointer">
+            <input type="radio" name="acc-color" value="${c.id}" ${acc.color === c.id ? 'checked' : ''} class="sr-only peer" />
+            <span class="w-8 h-8 rounded-full ${c.bg} flex items-center justify-center ring-2 ring-transparent peer-checked:ring-slate-900 peer-checked:ring-offset-2 transition-all"></span>
+          </label>
+        `).join('');
+
+        openSheet(isEdit ? 'ගිණුම සංස්කරණය (Edit Account)' : 'අලුත් ගිණුමක් (New Account)', `
+          <form id="acc-form" class="space-y-4">
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ගිණුමේ නම (Account Name)</label><input id="acc-name" type="text" required value="${escapeHtml(acc.name)}" placeholder="උදා: HNB, NSB, Cash..." class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-[14px]" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">වර්ගය (Type)</label><select id="acc-type" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]"><option value="bank" ${acc.type === 'bank' ? 'selected' : ''}>Bank Account (බැංකු ගිණුම)</option><option value="cash" ${acc.type === 'cash' ? 'selected' : ''}>Cash (අතේ මුදල්)</option></select></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ආරම්භක ශේෂය / Opening Balance (Rs.)</label><input id="acc-opening" type="number" step="0.01" value="${escapeHtml(acc.openingBalance)}" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[15px] font-bold tabular-nums" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-2">වර්ණය (Color)</label><div class="flex gap-2.5 flex-wrap">${colorSwatches}</div></div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-[14px] shadow-sm">${isEdit ? 'යාවත්කාලීන කරන්න (Update)' : 'ගිණුම එක් කරන්න (Add)'}</button>
+          </form>
+        `);
+
+        document.getElementById('acc-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('acc-name').value.trim();
+          const type = document.getElementById('acc-type').value;
+          const openingBalance = parseFloat(document.getElementById('acc-opening').value) || 0;
+          const color = document.querySelector('input[name="acc-color"]:checked')?.value || 'blue';
+          if (!name) return;
+          if (isEdit) {
+            const idx = state.accounts.findIndex(a => a.id === existingAcc.id);
+            if (idx >= 0) state.accounts[idx] = { ...existingAcc, name, type, openingBalance, color };
+          } else {
+            state.accounts.push({ id: uid('acc'), name, type, openingBalance, color });
+          }
+          saveState(); closeSheet(); render(); showToast(isEdit ? 'ගිණුම යාවත්කාලීන කරන ලදී' : 'නව ගිණුම එක් කරන ලදී');
+        });
+      }
+
+      function openLoanForm() {
+        if (state.accounts.length === 0) { showToast('පළමුව ගිණුමක් එක් කරන්න', 'warn'); openAccountForm(); return; }
+        const accOpts = state.accounts.map(a =>
+          `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${formatRsCompact(computeAccountStats(a.id).currentBalance)})</option>`
+        ).join('');
+
+        openSheet('ණය දීමක් සටහන් කරන්න (Record Money Lent)', `
+          <form id="loan-form" class="space-y-3.5">
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">පුද්ගලයාගේ නම (Person's Name)</label><input id="loan-person" type="text" required placeholder="උදා: කසුන්, නදීක..." class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-[14px]" /></div>
+            <div>
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල / Amount (Rs.)</label>
+              <input id="loan-amount" type="number" step="0.01" min="0.01" required placeholder="0.00" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-amber-50/50 border border-amber-200 rounded-xl" />
+              ${quickChipsHtml()}
+            </div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් දුන් ගිණුම (Source Account)</label><select id="loan-source" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
+            <div class="grid grid-cols-2 gap-2.5">
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දුන් දිනය</label><input id="loan-date" type="date" required value="${todayISO()}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ආපසු දෙන දිනය</label><input id="loan-due" type="date" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
+            </div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දුරකථන අංකය (WhatsApp Reminder - Optional)</label><input id="loan-phone" type="tel" placeholder="07X XXXXXXX" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">විස්තරය (Note)</label><input id="loan-note" type="text" placeholder="උදා: හදිසි උවමනාවකට..." class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[14px] shadow-sm">ණය සටහන් කරන්න (Save Loan)</button>
+          </form>
+        `);
+        bindAmountChips('loan-amount');
+
+        document.getElementById('loan-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const personName = document.getElementById('loan-person').value.trim();
+          const amount = parseFloat(document.getElementById('loan-amount').value);
+          const sourceAccountId = document.getElementById('loan-source').value;
+          const dateLent = document.getElementById('loan-date').value || todayISO();
+          const dueDate = document.getElementById('loan-due').value || '';
+          const phone = document.getElementById('loan-phone').value.trim();
+          const note = document.getElementById('loan-note').value.trim();
+          if (!personName || !amount || amount <= 0) { showToast('නම සහ නිවැරදි මුදල ඇතුළත් කරන්න', 'error'); return; }
+          state.loans.push({ id: uid('loan'), personName, amount, dateLent, dueDate, phone, sourceAccountId, note, repayments: [], createdAt: Date.now() });
+          saveState(); closeSheet(); loanSubTab = 'pending'; render();
+          showToast(`${personName} ට දුන් ${formatRsRaw(amount)} සටහන් කළා`);
+        });
+      }
+
+      function openRepaymentForm(loan) {
+        const info = computeLoanInfo(loan);
+        const accOpts = state.accounts.map(a =>
+          `<option value="${escapeHtml(a.id)}">${escapeHtml(a.name)} (${formatRsCompact(computeAccountStats(a.id).currentBalance)})</option>`
+        ).join('');
+
+        openSheet(`ආපසු ලැබීමක්: ${loan.personName}`, `
+          <form id="repay-form" class="space-y-3.5">
+            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
+              <span class="text-[12px] font-semibold text-amber-800">ඉතිරි මුදල (Remaining)</span>
+              <span class="text-[16px] font-extrabold text-amber-900 tabular-nums">${formatRs(info.remaining)}</span>
+            </div>
+            <div>
+              <div class="flex items-center justify-between mb-1">
+                <label class="text-[12px] font-semibold text-slate-700">ලැබුණු මුදල (Rs.)</label>
+                <button type="button" id="repay-fill-full" class="text-[11px] font-bold text-blue-600">සම්පූර්ණ ගාණ (Full)</button>
+              </div>
+              <input id="repay-amount" type="number" step="0.01" min="0.01" max="${info.remaining.toFixed(2)}" required value="${info.remaining.toFixed(2)}" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-emerald-50/40 border border-emerald-200 rounded-xl" />
+            </div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් ලැබුණු ගිණුම (Destination)</label><select id="repay-dest" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දිනය (Date)</label><input id="repay-date" type="date" required value="${todayISO()}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">විස්තරය (Note)</label><input id="repay-note" type="text" placeholder="උදා: කොටසක් බැංකුවට දැම්මා" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[14px] shadow-sm">ආපසු ලැබීම සුරකින්න</button>
+          </form>
+        `);
+
+        document.getElementById('repay-fill-full').addEventListener('click', () => {
+          document.getElementById('repay-amount').value = info.remaining.toFixed(2);
+        });
+        document.getElementById('repay-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const amount = parseFloat(document.getElementById('repay-amount').value);
+          if (!amount || amount <= 0) { showToast('නිවැරදි මුදලක් ඇතුළත් කරන්න', 'error'); return; }
+          if (amount > info.remaining + 0.01) { showToast('ඉතිරි මුදලට වඩා වැඩි ගණනක් දැමිය නොහැක', 'error'); return; }
+          if (!Array.isArray(loan.repayments)) loan.repayments = [];
+          loan.repayments.push({
+            id: uid('rep'),
+            amount,
+            date: document.getElementById('repay-date').value || todayISO(),
+            destinationAccountId: document.getElementById('repay-dest').value,
+            note: document.getElementById('repay-note').value.trim(),
+            createdAt: Date.now()
+          });
+          saveState(); closeSheet(); render();
+          const newInfo = computeLoanInfo(loan);
+          showToast(newInfo.status === 'Settled' ? `${loan.personName} ගේ ණය සම්පූර්ණයෙන් පියවා ඇත!` : `ආපසු ලැබීම සුරකින ලදී.`);
+        });
+      }
+
+      function openBudgetModal() {
+        openSheet('මාසික වියදම් සීමාව (Monthly Limit)', `
+          <form id="budget-form" class="space-y-4">
+            <p class="text-[12px] text-slate-600 leading-relaxed">අක්‍රමවත් ආදායම් ලබන විට මාසික වියදම් පාලනය කර ගැනීමට උපරිම සීමාවක් සකසන්න (0 දැමූ විට ඉවත් වේ).</p>
+            <div>
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">මාසික සීමාව (Rs.)</label>
+              <input id="budget-input" type="number" min="0" step="500" value="${Number(appSettings.monthlyBudget) || ''}" placeholder="උදා: 35000" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl" />
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-[14px]">සුරකින්න (Save Limit)</button>
+          </form>
+        `);
+        document.getElementById('budget-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          appSettings.monthlyBudget = Math.max(0, parseFloat(document.getElementById('budget-input').value) || 0);
+          saveSettings(appSettings);
+          closeSheet(); render();
+          showToast(appSettings.monthlyBudget > 0 ? 'මාසික වියදම් සීමාව සුරකින ලදී' : 'වියදම් සීමාව ඉවත් කරන ලදී');
+        });
+      }
+
+      function openGoalForm() {
+        openSheet('නව ඉතිරි කිරීමේ ඉලක්කයක් (Savings Goal)', `
+          <form id="goal-form" class="space-y-3.5">
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ඉලක්කයේ නම (Goal Name)</label><input id="goal-name" type="text" required placeholder="උදා: හදිසි අරමුදල, නව දුරකථනය..." class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-[14px]" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ඉලක්ක මුදල / Target (Rs.)</label><input id="goal-target" type="number" min="1" step="100" required placeholder="50000" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[16px] font-bold tabular-nums" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දැනට ඉතිරි කර ඇති මුදල (Rs.)</label><input id="goal-saved" type="number" min="0" step="100" value="0" class="w-full px-3.5 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-[15px] font-bold tabular-nums" /></div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-[14px]">ඉලක්කය එක් කරන්න</button>
+          </form>
+        `);
+        document.getElementById('goal-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('goal-name').value.trim();
+          const target = parseFloat(document.getElementById('goal-target').value) || 0;
+          const saved = parseFloat(document.getElementById('goal-saved').value) || 0;
+          if (!name || target <= 0) return;
+          state.goals.push({ id: uid('goal'), name, target, saved });
+          saveState(); closeSheet(); render(); showToast('නව ඉලක්කය එක් කරන ලදී!');
+        });
+      }
+
+      function openGoalTopupModal(goal) {
+        openSheet(`ඉතිරි එකතු කරන්න: ${goal.name}`, `
+          <form id="goal-topup-form" class="space-y-4">
+            <div class="bg-emerald-50 rounded-xl p-3 text-[12px] text-emerald-800 flex justify-between">
+              <span>දැනට ඉතිරි:</span>
+              <strong class="tabular-nums">${formatRsRaw(goal.saved)} / ${formatRsRaw(goal.target)}</strong>
+            </div>
+            <div>
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">එකතු කරන මුදල (Rs.)</label>
+              <input id="goal-add-amt" type="number" step="1" required placeholder="1000" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-slate-50 border border-slate-200 rounded-xl" />
+              ${quickChipsHtml()}
+            </div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 text-white font-bold text-[14px]">එකතු කරන්න (Update Goal)</button>
+          </form>
+        `);
+        bindAmountChips('goal-add-amt');
+        document.getElementById('goal-topup-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const add = parseFloat(document.getElementById('goal-add-amt').value) || 0;
+          goal.saved = Math.max(0, (Number(goal.saved) || 0) + add);
+          saveState(); closeSheet(); render(); showToast('ඉලක්කය යාවත්කාලීන කරන ලදී!');
+        });
+      }
+
+      function openPinModal() {
+        openSheet('4-Digit PIN Lock (ආරක්ෂක අගුළ)', `
+          <form id="pin-form" class="space-y-4">
+            <p class="text-[12px] text-slate-600">ඇප් එක විවෘත කරන සෑම විටම අංක 4 PIN එකක් ඉල්ලීමට සකසන්න.</p>
+            <div>
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">නව අංක 4 PIN කේතය (හිස්ව තැබුවොත් අගුළ ඉවත් වේ)</label>
+              <input id="pin-new-input" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}|" value="${escapeHtml(appSettings.pinCode)}" placeholder="1234" class="w-full px-3.5 py-3 text-center text-xl tracking-[0.4em] font-bold bg-slate-50 border border-slate-200 rounded-xl" />
+            </div>
+            <div class="flex gap-2">
+              ${appSettings.pinCode ? `<button type="button" id="pin-remove-btn" class="px-4 py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-[13px]">අගුළ ඉවත් කරන්න</button>` : ''}
+              <button type="submit" class="flex-1 py-3 rounded-xl bg-blue-600 text-white font-bold text-[14px]">සුරකින්න (Save PIN)</button>
+            </div>
+          </form>
+        `);
+        const remBtn = document.getElementById('pin-remove-btn');
+        if (remBtn) {
+          remBtn.addEventListener('click', () => {
+            appSettings.pinCode = '';
+            saveSettings(appSettings); closeSheet(); render(); showToast('PIN අගුළ ඉවත් කරන ලදී');
+          });
+        }
+        document.getElementById('pin-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const val = document.getElementById('pin-new-input').value.trim();
+          if (val !== '' && !/^\d{4}$/.test(val)) {
+            showToast('කරුණාකර හරියටම ඉලක්කම් 4 ක් ඇතුළත් කරන්න', 'error');
+            return;
+          }
+          appSettings.pinCode = val;
+          saveSettings(appSettings); closeSheet(); render();
+          showToast(val ? 'PIN අගුළ සක්‍රීය කරන ලදී!' : 'PIN අගුළ ඉවත් කරන ලදී');
+        });
+      }
+
+      function openCategoryForm() {
+        openSheet('නව වර්ගයක් එක් කරන්න (Add Category)', `
+          <form id="cat-form" class="space-y-4">
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">වර්ගයේ නම</label><input id="cat-name" type="text" required placeholder="උදා: ජිම් / Gym, ගෙදර වියදම්..." class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-[14px]" /></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">වර්ගය (Type)</label><select id="cat-type" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]"><option value="expense">Expense (වියදම්)</option><option value="income">Income (ලැබීම්)</option></select></div>
+            <button type="submit" class="w-full py-3 rounded-xl bg-blue-600 text-white font-bold text-[14px]">සුරකින්න (Save)</button>
+          </form>
+        `);
+        document.getElementById('cat-form').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const name = document.getElementById('cat-name').value.trim();
+          const type = document.getElementById('cat-type').value;
+          if (!name) return;
+          state.categories.push({ id: uid('cat'), name, type, icon: type === 'income' ? 'coins' : 'tag' });
+          saveState(); closeSheet(); render(); showToast('නව වර්ගය එක් කරන ලදී');
+        });
+      }
+
+      // ===== WhatsApp Reminder, Export, Import, Demo, Reset =====
+      function openWhatsAppReminder(loan) {
+        const info = computeLoanInfo(loan);
+        const text = `Hi ${loan.personName}, මතක් කිරීමක්: ${formatDateNice(loan.dateLent)} දින ලබා දුන් මුදලින් තව ${formatRsRaw(info.remaining)} ක් ආපසු ලැබීමට ඇත. පහසු වෙලාවක දැනුම් දෙන්න. ස්තූතියි!`;
+        let phoneClean = String(loan.phone || '').replace(/[^\d]/g, '');
+        if (phoneClean.startsWith('0') && phoneClean.length === 10) phoneClean = '94' + phoneClean.slice(1);
+        const url = phoneClean
+          ? `https://wa.me/${phoneClean}?text=${encodeURIComponent(text)}`
+          : `https://wa.me/?text=${encodeURIComponent(text)}`;
+        window.open(url, '_blank', 'noopener,noreferrer');
+      }
+
+      function downloadFile(filename, content, mimeType) {
+        const blob = new Blob([content], { type: mimeType });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(() => { document.body.removeChild(a); URL.revokeObjectURL(url); }, 100);
+      }
+
+      function exportJSON() {
+        downloadFile(`mudal-palakaya-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
+        showToast('JSON Backup බාගත කරන ලදී');
+      }
+
+      function exportCSV() {
+        const header = ['Date', 'Type', 'Category', 'Account', 'To Account', 'Amount (Rs.)', 'Note'];
+        const rows = state.transactions
+          .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
+          .map(tx => {
+            const cat = tx.type === 'transfer' ? 'Transfer' : (getCategoryById(tx.categoryId)?.name || '');
+            const acc = getAccountById(tx.accountId)?.name || '';
+            const toAcc = tx.type === 'transfer' ? (getAccountById(tx.toAccountId)?.name || '') : '';
+            const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+            return [tx.date, tx.type, cat, acc, toAcc, (Number(tx.amount) || 0).toFixed(2), tx.note || ''].map(esc).join(',');
+          });
+        downloadFile(`transactions-${todayISO()}.csv`, '\uFEFF' + [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+        showToast('CSV ගොනුව බාගත කරන ලදී');
+      }
+
+      function importJSONFile(file) {
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          try {
+            const parsed = JSON.parse(String(reader.result));
+            if (!Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.loans)) {
+              showToast('වැරදි Backup ගොනුවකි (Invalid JSON)', 'error'); return;
+            }
+            openConfirm({
+              title: 'Backup දත්ත Restore කරන්නද?',
+              message: `ගිණුම් ${parsed.accounts.length}, ගනුදෙනු ${parsed.transactions.length}, ණය ${parsed.loans.length} හමුවිය. දැනට ඇති දත්ත වෙනුවට මේවා ඇතුළත් වේ.`,
+              okText: 'Restore කරන්න',
+              danger: false,
+              onConfirm: () => {
+                state = {
+                  accounts: parsed.accounts,
+                  categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : getDefaultState().categories,
+                  transactions: parsed.transactions,
+                  loans: parsed.loans,
+                  goals: Array.isArray(parsed.goals) ? parsed.goals : []
+                };
+                saveState(); render(); showToast('දත්ත සාර්ථකව Restore කරන ලදී!');
+              }
+            });
+          } catch (err) { showToast('JSON ගොනුව කියවීමට නොහැකි විය', 'error'); }
+        };
+        reader.readAsText(file);
+      }
+
+      function loadDemoData() {
+        openConfirm({
+          title: 'ආදර්ශ දත්ත දමන්නද?',
+          message: 'වර්තමාන දත්ත වෙනුවට ආදර්ශ බැංකු ගිණුම්, ගනුදෙනු, වියදම් සීමාව, ඉතිරි ඉලක්ක සහ ණය දත්ත එක් වේ.',
+          okText: 'දමන්න (Load)',
+          danger: false,
+          onConfirm: () => {
+            state = getDefaultState();
+            state.accounts[0].openingBalance = 4500;
+            state.accounts[1].openingBalance = 32500;
+            state.accounts[2].openingBalance = 18000;
+            state.accounts[3].openingBalance = 6200;
+            state.accounts[4].openingBalance = 12000;
+            state.transactions = [
+              { id: uid('tx'), type: 'income', amount: 35000, date: daysAgoISO(5), categoryId: 'cat_freelance', accountId: 'acc_boc', toAccountId: '', note: 'Web design project payment', createdAt: Date.now() - 500000 },
+              { id: uid('tx'), type: 'income', amount: 14500, date: daysAgoISO(2), categoryId: 'cat_business', accountId: 'acc_combank', toAccountId: '', note: 'Weekend freelance task', createdAt: Date.now() - 400000 },
+              { id: uid('tx'), type: 'transfer', amount: 10000, date: daysAgoISO(3), categoryId: 'transfer', accountId: 'acc_boc', toAccountId: 'acc_cash', note: 'ATM withdrawal', createdAt: Date.now() - 300000 },
+              { id: uid('tx'), type: 'expense', amount: 1850, date: daysAgoISO(1), categoryId: 'cat_food', accountId: 'acc_cash', toAccountId: '', note: 'දවල් සහ රෑ කෑම', createdAt: Date.now() - 250000 },
+              { id: uid('tx'), type: 'expense', amount: 1490, date: daysAgoISO(2), categoryId: 'cat_data', accountId: 'acc_sampath', toAccountId: '', note: 'Dialog monthly data pack', createdAt: Date.now() - 200000 },
+              { id: uid('tx'), type: 'expense', amount: 950, date: daysAgoISO(0), categoryId: 'cat_travel', accountId: 'acc_cash', toAccountId: '', note: 'Bus & PickMe', createdAt: Date.now() - 150000 },
+              { id: uid('tx'), type: 'expense', amount: 3200, date: daysAgoISO(4), categoryId: 'cat_study', accountId: 'acc_boc', toAccountId: '', note: 'Books & printing', createdAt: Date.now() - 100000 },
+              { id: uid('tx'), type: 'expense', amount: 2100, date: daysAgoISO(1), categoryId: 'cat_bills', accountId: 'acc_combank', toAccountId: '', note: 'Electricity bill share', createdAt: Date.now() - 50000 }
+            ];
+            state.loans = [
+              { id: uid('loan'), personName: 'කසුන් පෙරේරා', amount: 8000, dateLent: daysAgoISO(6), dueDate: daysAgoISO(-4), phone: '', sourceAccountId: 'acc_boc', note: 'බයික් රෙපෙයාර් එකට', repayments: [{ id: uid('rep'), amount: 3000, date: daysAgoISO(1), destinationAccountId: 'acc_cash', note: 'කොටසක් අතට දුන්නා', createdAt: Date.now() - 10000 }], createdAt: Date.now() - 450000 },
+              { id: uid('loan'), personName: 'නදීක සිල්වා', amount: 5000, dateLent: daysAgoISO(10), dueDate: daysAgoISO(2), phone: '', sourceAccountId: 'acc_cash', note: 'හදිසි උවමනාවකට', repayments: [], createdAt: Date.now() - 600000 }
+            ];
+            state.goals = [
+              { id: uid('goal'), name: 'හදිසි අරමුදල (Emergency Fund)', target: 50000, saved: 18500 }
+            ];
+            appSettings.monthlyBudget = 30000;
+            saveSettings(appSettings);
+            saveState(); render(); showToast('ආදර්ශ දත්ත සාර්ථකව ඇතුළත් කරන ලදී!');
+          }
+        });
+      }
+
+      function resetAllData() {
+        openConfirm({
+          title: 'සියලු දත්ත මකා දමන්නද?',
+          message: 'මෙමගින් ඔබගේ සියලු ගිණුම්, ගනුදෙනු, ඉලක්ක සහ ණය සටහන් ස්ථිරවම මැකී යනු ඇත.',
+          okText: 'සියල්ල මකන්න (Reset)',
+          danger: true,
+          onConfirm: () => {
+            state = getDefaultState();
+            appSettings.monthlyBudget = 0;
+            saveSettings(appSettings);
+            saveState(); render(); showToast('සියලු දත්ත නැවත මුල් තත්ත්වයට පත් කරන ලදී');
+          }
+        });
+      }
+
+      function triggerInstallPrompt() {
+        if (!deferredInstallPrompt) return;
+        deferredInstallPrompt.prompt();
+        deferredInstallPrompt.userChoice.then(() => {
+          deferredInstallPrompt = null;
+          render();
+        }).catch(() => {});
+      }
+
+      // ===== Event Binding =====
+      function bindDynamicEvents() {
+        document.querySelectorAll('[data-action]').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const action = el.dataset.action;
+
+            if (action === 'goto-tab') { activeTab = el.dataset.tab; render(); }
+            else if (action === 'goto-loans') { activeTab = 'loans'; loanSubTab = 'pending'; render(); }
+            else if (action === 'goto-account' || action === 'filter-tx-by-account') { txFilterAccount = el.dataset.id; txFilterType = 'all'; activeTab = 'transactions'; render(); }
+            else if (action === 'open-add-tx') openTransactionForm(el.dataset.type || 'expense');
+            else if (action === 'edit-tx') { const tx = state.transactions.find(t => t.id === el.dataset.id); if (tx) openTransactionForm(tx.type, tx); }
+            else if (action === 'open-add-account') openAccountForm();
+            else if (action === 'edit-account') { const acc = getAccountById(el.dataset.id); if (acc) openAccountForm(acc); }
+            else if (action === 'delete-account') {
+              const id = el.dataset.id, acc = getAccountById(id);
+              if (!acc) return;
+              openConfirm({
+                title: 'ගිණුම මකන්නද?',
+                message: `"${acc.name}" ගිණුම මකා දමන්නද?`,
+                onConfirm: () => { state.accounts = state.accounts.filter(a => a.id !== id); saveState(); render(); showToast('ගිණුම මකා දමන ලදී'); }
+              });
+            }
+            else if (action === 'open-add-loan') openLoanForm();
+            else if (action === 'open-repayment') { const loan = state.loans.find(l => l.id === el.dataset.id); if (loan) openRepaymentForm(loan); }
+            else if (action === 'whatsapp-remind') { const loan = state.loans.find(l => l.id === el.dataset.id); if (loan) openWhatsAppReminder(loan); }
+            else if (action === 'delete-repayment') {
+              const loan = state.loans.find(l => l.id === el.dataset.loanId);
+              if (!loan) return;
+              openConfirm({
+                title: 'ආපසු ලැබීම ඉවත් කරන්නද?',
+                message: 'මෙම ආපසු ලැබීම ඉවත් කළ විට ගිණුම් ශේෂය නැවත ගණනය වේ.',
+                onConfirm: () => { loan.repayments = (loan.repayments || []).filter(r => r.id !== el.dataset.repId); saveState(); render(); showToast('ආපසු ලැබීම ඉවත් කරන ලදී'); }
+              });
+            }
+            else if (action === 'delete-loan') {
+              const loan = state.loans.find(l => l.id === el.dataset.id);
+              if (!loan) return;
+              openConfirm({
+                title: 'ණය සටහන මකන්නද?',
+                message: `"${loan.personName}" ගේ ණය සටහන මකා දැමූ විට ගිණුම් ශේෂයන් නැවත ගණනය වේ.`,
+                onConfirm: () => { state.loans = state.loans.filter(l => l.id !== loan.id); saveState(); render(); showToast('ණය සටහන මකා දමන ලදී'); }
+              });
+            }
+            else if (action === 'set-tx-filter') { txFilterType = el.dataset.filter; render(); }
+            else if (action === 'set-loan-tab') { loanSubTab = el.dataset.tab; render(); }
+            else if (action === 'set-summary-period') { summaryPeriod = el.dataset.period; render(); }
+            else if (action === 'open-budget-modal') openBudgetModal();
+            else if (action === 'open-add-goal') openGoalForm();
+            else if (action === 'topup-goal') { const g = state.goals.find(x => x.id === el.dataset.id); if (g) openGoalTopupModal(g); }
+            else if (action === 'delete-goal') {
+              const id = el.dataset.id;
+              openConfirm({
+                title: 'ඉලක්කය මකන්නද?',
+                message: 'මෙම ඉතිරි කිරීමේ ඉලක්කය ඉවත් කරන්නද?',
+                onConfirm: () => { state.goals = state.goals.filter(g => g.id !== id); saveState(); render(); showToast('ඉලක්කය ඉවත් කරන ලදී'); }
+              });
+            }
+            else if (action === 'open-add-category') openCategoryForm();
+            else if (action === 'delete-category') {
+              const id = el.dataset.id, cat = getCategoryById(id);
+              if (!cat) return;
+              openConfirm({
+                title: 'වර්ගය මකන්නද?',
+                message: `"${cat.name}" වර්ගය ඉවත් කරන්නද?`,
+                onConfirm: () => { state.categories = state.categories.filter(c => c.id !== id); saveState(); render(); showToast('වර්ගය ඉවත් කරන ලදී'); }
+              });
+            }
+            else if (action === 'open-pin-modal') openPinModal();
+            else if (action === 'install-pwa') triggerInstallPrompt();
+            else if (action === 'enable-notifications') {
+              if (!('Notification' in window)) { showToast('මෙම බ්‍රව්සරයේ Notifications සහාය නොදක්වයි', 'warn'); return; }
+              Notification.requestPermission().then((perm) => {
+                render();
+                if (perm === 'granted') {
+                  sendAppNotification('මුදල් පාලකය', 'Notifications සාර්ථකව සක්‍රීය කළා!', 'welcome-notif');
+                  showToast('Notifications සක්‍රීය කරන ලදී!');
+                } else showToast('Notification අවසරය ලබා දී නැත', 'warn');
+              }).catch(() => showToast('Notification අවසර ඉල්ලීමට නොහැකි විය', 'error'));
+            }
+            else if (action === 'test-notification') {
+              sendAppNotification('මුදල් පාලකය - පරීක්ෂාව', 'ඔබගේ Notifications නිවැරදිව වැඩ කරයි! ✅', 'test-notif')
+                .then(ok => showToast(ok ? 'Test notification යවන ලදී' : 'Notification යැවීමට නොහැකි විය', ok ? 'success' : 'warn'));
+            }
+            else if (action === 'request-storage') requestStoragePersistence();
+            else if (action === 'export-json') exportJSON();
+            else if (action === 'export-csv') exportCSV();
+            else if (action === 'load-demo-data') loadDemoData();
+            else if (action === 'reset-all') resetAllData();
+          });
+        });
+
+        const txSearch = document.getElementById('tx-search-input');
+        if (txSearch) {
+          txSearch.addEventListener('input', (e) => {
+            txSearchQuery = e.target.value;
+            const pos = e.target.selectionStart;
+            render();
+            const newEl = document.getElementById('tx-search-input');
+            if (newEl) { newEl.focus(); newEl.setSelectionRange(pos, pos); }
+          });
+        }
+        const txAccFilter = document.getElementById('tx-account-filter');
+        if (txAccFilter) txAccFilter.addEventListener('change', (e) => { txFilterAccount = e.target.value; render(); });
+        const txShowLoans = document.getElementById('tx-show-loans-toggle');
+        if (txShowLoans) txShowLoans.addEventListener('change', (e) => { showLoanMovesInTx = e.target.checked; render(); });
+        const loanRemToggle = document.getElementById('setting-loan-reminders');
+        if (loanRemToggle) {
+          loanRemToggle.addEventListener('change', (e) => {
+            appSettings.loanReminders = e.target.checked;
+            saveSettings(appSettings);
+            showToast(appSettings.loanReminders ? 'ණය මතක් කිරීම් සක්‍රීයයි' : 'ණය මතක් කිරීම් අක්‍රීයයි');
+          });
+        }
+        const importInput = document.getElementById('import-json-input');
+        if (importInput) {
+          importInput.addEventListener('change', (e) => {
+            const file = e.target.files && e.target.files[0];
+            if (file) importJSONFile(file);
+            e.target.value = '';
+          });
+        }
+      }
+
+      // ===== Global Static Listeners =====
+      document.querySelectorAll('.nav-item').forEach(btn => {
+        btn.addEventListener('click', () => {
+          activeTab = btn.dataset.tab;
+          render();
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        });
+      });
+
+      document.getElementById('privacy-toggle-btn').addEventListener('click', () => {
+        appSettings.privacyMode = !appSettings.privacyMode;
+        saveSettings(appSettings);
+        render();
+      });
+
+      document.getElementById('header-install-btn').addEventListener('click', triggerInstallPrompt);
+      document.getElementById('fab-add-btn').addEventListener('click', openQuickAddChooser);
+      document.getElementById('sheet-close-btn').addEventListener('click', closeSheet);
+      document.getElementById('sheet-backdrop').addEventListener('click', (e) => { if (e.target.id === 'sheet-backdrop') closeSheet(); });
+      document.getElementById('confirm-cancel-btn').addEventListener('click', closeConfirm);
+      document.getElementById('confirm-backdrop').addEventListener('click', (e) => { if (e.target.id === 'confirm-backdrop') closeConfirm(); });
+      document.getElementById('confirm-ok-btn').addEventListener('click', () => {
+        const fn = confirmCallback; closeConfirm();
+        if (typeof fn === 'function') fn();
+      });
+
+      // PIN unlock handler
+      function tryUnlockPin() {
+        const val = document.getElementById('pin-unlock-input').value.trim();
+        if (val === appSettings.pinCode) {
+          document.getElementById('pin-overlay').classList.remove('open');
+          document.getElementById('pin-unlock-input').value = '';
+          document.getElementById('pin-error-msg').textContent = '';
+        } else {
+          document.getElementById('pin-error-msg').textContent = 'PIN කේතය වැරදියි (Wrong PIN)';
+        }
+      }
+      document.getElementById('pin-unlock-btn').addEventListener('click', tryUnlockPin);
+      document.getElementById('pin-unlock-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlockPin(); });
+
+      // PWA Install Prompt
+      window.addEventListener('beforeinstallprompt', (e) => {
+        e.preventDefault();
+        deferredInstallPrompt = e;
+        updateHeaderControls();
+        if (activeTab === 'summary') render();
+      });
+
+      // Immediate Service Worker Registration (PWABuilder-friendly)
+      if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+        navigator.serviceWorker.register('/sw.js', { scope: '/' })
+          .then(() => {
+            swRegistered = true;
+            checkAndNotifyDueLoans();
+          })
+          .catch(() => {});
+      }
+
+      // Check URL quick shortcuts (?quick=expense|income|loan)
+      function handleUrlShortcut() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const q = params.get('quick');
+          if (q === 'expense' || q === 'income' || q === 'transfer') openTransactionForm(q);
+          else if (q === 'loan') openLoanForm();
+        } catch (e) {}
+      }
+
+      // Init
+      if (appSettings.pinCode) {
+        document.getElementById('pin-overlay').classList.add('open');
+      }
+      checkStoragePersistence();
+      render();
+      handleUrlShortcut();
+      setTimeout(checkAndNotifyDueLoans, 1200);
+    })();
+  </script>
+</body>
+</html>
