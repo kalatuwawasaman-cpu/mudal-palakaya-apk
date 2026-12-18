@@ -1,12 +1,11 @@
 const CACHE_NAME = 'mudal-palakaya-v2';
 const PRECACHE_URLS = [
-  '/',
-  '/index.html',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon-512.png',
-  '/icon-maskable-512.png',
-  '/screenshot-mobile.png'
+  './',
+  './index.html',
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './screenshot-mobile.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -37,11 +36,11 @@ self.addEventListener('fetch', (event) => {
         .then((res) => {
           if (res && res.status === 200) {
             const copy = res.clone();
-            caches.open(CACHE_NAME).then((c) => c.put('/index.html', copy));
+            caches.open(CACHE_NAME).then((c) => c.put('./index.html', copy));
           }
           return res;
         })
-        .catch(() => caches.match('/index.html'))
+        .catch(() => caches.match('./index.html'))
     );
     return;
   }
@@ -81,7 +80,7 @@ self.addEventListener('notificationclick', (event) => {
       for (const client of clientsArr) {
         if ('focus' in client) return client.focus();
       }
-      if (self.clients.openWindow) return self.clients.openWindow('/');
+      if (self.clients.openWindow) return self.clients.openWindow('./');
     })
   );
 });
