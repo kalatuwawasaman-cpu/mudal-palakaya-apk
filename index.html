@@ -62,13 +62,18 @@
     }
     .fab-btn {
       position: fixed;
-      bottom: 78px;
+      bottom: 76px;
       right: max(16px, calc(50% - 224px));
       z-index: 45;
       box-shadow: 0 10px 24px -4px rgba(29, 78, 216, 0.45);
-      transition: transform 0.15s ease;
+      transition: transform 0.22s ease, opacity 0.2s ease;
     }
     .fab-btn:active { transform: scale(0.92); }
+    .fab-btn.fab-hidden {
+      transform: translateY(110px) scale(0.85);
+      opacity: 0;
+      pointer-events: none;
+    }
     .sheet-backdrop {
       position: fixed;
       inset: 0;
@@ -295,11 +300,11 @@
     </header>
 
     <!-- Main Scroll Area -->
-    <main id="main-content" class="flex-1 px-4 pt-4 pb-28 overflow-x-hidden"></main>
+    <main id="main-content" class="flex-1 px-4 pt-4 pb-32 overflow-x-hidden"></main>
 
     <!-- Floating Action Button -->
-    <button id="fab-add-btn" class="fab-btn w-14 h-14 rounded-2xl hero-gradient text-white flex items-center justify-center" aria-label="Add Transaction or Loan">
-      <i data-lucide="plus" class="w-7 h-7"></i>
+    <button id="fab-add-btn" class="fab-btn w-12 h-12 rounded-2xl hero-gradient text-white flex items-center justify-center" aria-label="Add Transaction or Loan">
+      <i data-lucide="plus" class="w-6 h-6"></i>
     </button>
 
     <!-- Bottom Navigation Bar (5 tabs) -->
@@ -445,12 +450,33 @@
         }
       }
 
+      let storageSaveError = false;
+
+      function updateStatusBadge() {
+        const badge = document.getElementById('header-offline-badge');
+        if (!badge) return;
+        const isOnline = typeof navigator !== 'undefined' ? navigator.onLine : true;
+        if (storageSaveError) {
+          badge.className = 'flex items-center gap-1 px-2 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200/80 text-[10px] font-semibold';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span><span>Save Error</span>';
+        } else if (!isOnline) {
+          badge.className = 'flex items-center gap-1 px-2 py-1 rounded-full bg-amber-50 text-amber-700 border border-amber-200/80 text-[10px] font-semibold';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-amber-500"></span><span>Offline</span>';
+        } else {
+          badge.className = 'flex items-center gap-1 px-2 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200/70 text-[10px] font-semibold';
+          badge.innerHTML = '<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span><span>Saved</span>';
+        }
+      }
+
       function saveState() {
         try {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+          storageSaveError = false;
         } catch (err) {
+          storageSaveError = true;
           showToast('දත්ත සුරැකීමේ ගැටළුවක් ඇති විය (Storage full/blocked)', 'error');
         }
+        updateStatusBadge();
       }
 
       function loadSettings() {
@@ -926,6 +952,8 @@ function getTotalCashAndBankBalance() {
           if (wasHome && tab !== 'home') pushBackState('tab');
           else if (!wasHome && tab === 'home') popBackState();
         }
+        const fab = document.getElementById('fab-add-btn');
+        if (fab) fab.classList.remove('fab-hidden');
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
@@ -1444,11 +1472,12 @@ function getFilteredTransactionItems() {
                 <option value="all" ${txFilterAccount === 'all' ? 'selected' : ''}>සියලු ගිණුම් (All Accounts)</option>
                 ${accountOptions}
               </select>
-              <label class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-slate-600 shrink-0 cursor-pointer">
-                <input id="tx-show-loans-toggle" type="checkbox" ${showLoanMovesInTx ? 'checked' : ''} class="accent-amber-500 w-3.5 h-3.5" />
+            <label class="flex items-center gap-1.5 bg-white border border-slate-200 rounded-xl px-2.5 py-2 text-[11px] font-medium text-slate-600 shrink-0 ${txFilterType !== 'all' ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}" title="${txFilterType !== 'all' ? 'සියල්ල (All) filter එකේදී පමණක් ක්‍රියා කරයි' : ''}">
+                <input id="tx-show-loans-toggle" type="checkbox" ${showLoanMovesInTx ? 'checked' : ''} ${txFilterType !== 'all' ? 'disabled' : ''} class="accent-amber-500 w-3.5 h-3.5" />
                 <span>ණය පෙන්වන්න</span>
               </label>
             </div>
+            ${txFilterType !== 'all' ? `<p class="text-[10px] text-slate-400 px-0.5">"ණය පෙන්වන්න" ක්‍රියා කරන්නේ <strong>සියල්ල (All)</strong> filter එකේදී පමණයි.</p>` : ''}
           </div>
 
           <div class="flex gap-1.5 overflow-x-auto hide-scrollbar pb-2 mb-2">
@@ -3049,17 +3078,32 @@ function renderSummaryCharts() {
         } catch (e) {}
       }
 
+// Online / Offline Status Badge Listeners
+      window.addEventListener('online', updateStatusBadge);
+      window.addEventListener('offline', updateStatusBadge);
+
+      // FAB Auto-Hide on Scroll Down, Show on Scroll Up
+      let lastScrollY = window.scrollY || 0;
+      window.addEventListener('scroll', () => {
+        const fab = document.getElementById('fab-add-btn');
+        if (!fab) return;
+        const curY = window.scrollY || 0;
+        if (curY > 80 && curY > lastScrollY + 8) {
+          fab.classList.add('fab-hidden');
+        } else if (curY < lastScrollY - 8 || curY <= 40) {
+          fab.classList.remove('fab-hidden');
+        }
+        lastScrollY = curY;
+      }, { passive: true });
+
       // Init
       applyTheme();
+      updateStatusBadge();
       if (appSettings.pinCode) {
         lockAppOverlay();
         migrateLegacyPinIfNeeded();
       }
       checkStoragePersistence();
-      render();
-      handleUrlShortcut();
-      setTimeout(checkAndNotifyDueLoans, 1200);
-    })();
   </script>
 </body>
 </html>
