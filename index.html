@@ -162,6 +162,105 @@
       box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
     }
     .tabular-nums { font-variant-numeric: tabular-nums; }
+    /* ===== Dark Theme ===== */
+    html.dark {
+      --bg: #0B1120;
+      color-scheme: dark;
+    }
+    html.dark, html.dark body {
+      background-color: #020617;
+      color: #F1F5F9;
+    }
+    html.dark .app-shell {
+      box-shadow: 0 0 40px rgba(0, 0, 0, 0.5);
+    }
+    html.dark .bottom-nav {
+      background: rgba(15, 23, 42, 0.96);
+      border-top-color: #1E293B;
+    }
+    html.dark .nav-item.active { color: #60A5FA; }
+    html.dark .nav-item.active .nav-pill { background-color: rgba(59, 130, 246, 0.2); }
+    html.dark .sheet-backdrop { background: rgba(2, 6, 23, 0.72); }
+    html.dark .modal-center-backdrop { background: rgba(2, 6, 23, 0.75); }
+    html.dark .sheet-panel { background: #1E293B; }
+    html.dark .toast-item {
+      background: #1E293B;
+      border: 1px solid #334155;
+    }
+
+    /* Surfaces */
+    html.dark .bg-white { background-color: #1E293B; }
+    html.dark .bg-white\/95 { background-color: rgba(15, 23, 42, 0.95); }
+    html.dark .bg-slate-50 { background-color: #0F172A; }
+    html.dark .bg-slate-100 { background-color: #334155; }
+    html.dark .bg-slate-100\/80 { background-color: rgba(30, 41, 59, 0.8); }
+    html.dark .bg-slate-200\/70 { background-color: #0F172A; }
+
+    /* Soft tinted cards & badges */
+    html.dark .bg-blue-50, html.dark .bg-blue-50\/40 { background-color: rgba(59, 130, 246, 0.14); }
+    html.dark .bg-blue-100 { background-color: rgba(59, 130, 246, 0.24); }
+    html.dark .bg-emerald-50, html.dark .bg-emerald-50\/70, html.dark .bg-emerald-50\/60, html.dark .bg-emerald-50\/40 { background-color: rgba(16, 185, 129, 0.14); }
+    html.dark .bg-emerald-100 { background-color: rgba(16, 185, 129, 0.22); }
+    html.dark .bg-rose-50, html.dark .bg-rose-50\/70, html.dark .bg-rose-50\/60 { background-color: rgba(244, 63, 94, 0.14); }
+    html.dark .bg-amber-50, html.dark .bg-amber-50\/60, html.dark .bg-amber-50\/50, html.dark .bg-amber-50\/40 { background-color: rgba(245, 158, 11, 0.14); }
+    html.dark .bg-amber-100 { background-color: rgba(245, 158, 11, 0.22); }
+    html.dark .bg-indigo-50 { background-color: rgba(99, 102, 241, 0.18); }
+    html.dark .bg-teal-50 { background-color: rgba(20, 184, 166, 0.18); }
+
+    /* Borders & rings */
+    html.dark .border-slate-50 { border-color: rgba(148, 163, 184, 0.12); }
+    html.dark .border-slate-100 { border-color: #273549; }
+    html.dark .border-slate-200,
+    html.dark .border-slate-200\/80,
+    html.dark .border-slate-200\/70,
+    html.dark .border-slate-300 { border-color: #334155; }
+    html.dark .border-blue-200, html.dark .border-blue-200\/80, html.dark .border-blue-300 { border-color: rgba(96, 165, 250, 0.35); }
+    html.dark .border-emerald-200, html.dark .border-emerald-200\/70, html.dark .border-emerald-200\/80 { border-color: rgba(52, 211, 153, 0.3); }
+    html.dark .border-rose-200, html.dark .border-rose-200\/80 { border-color: rgba(251, 113, 133, 0.3); }
+    html.dark .border-amber-200, html.dark .border-amber-200\/80, html.dark .border-amber-200\/70, html.dark .border-amber-200\/60 { border-color: rgba(251, 191, 36, 0.32); }
+    html.dark .ring-white { --tw-ring-color: #0F172A; }
+
+    /* Text colors */
+    html.dark .text-slate-900 { color: #F8FAFC; }
+    html.dark .text-slate-800 { color: #F1F5F9; }
+    html.dark .text-slate-700 { color: #E2E8F0; }
+    html.dark .text-slate-600 { color: #CBD5E1; }
+    html.dark .text-slate-500 { color: #94A3B8; }
+    html.dark .text-slate-400 { color: #64748B; }
+    html.dark .text-blue-600, html.dark .text-blue-700 { color: #60A5FA; }
+    html.dark .text-emerald-600, html.dark .text-emerald-700, html.dark .text-emerald-800 { color: #34D399; }
+    html.dark .text-rose-500, html.dark .text-rose-600, html.dark .text-rose-700 { color: #FB7185; }
+    html.dark .text-amber-600, html.dark .text-amber-700, html.dark .text-amber-800, html.dark .text-amber-900 { color: #FBBF24; }
+    html.dark .text-indigo-700 { color: #A5B4FC; }
+    html.dark .text-teal-700 { color: #2DD4BF; }
+
+    /* Hover & form states */
+    html.dark .hover\:bg-slate-100:hover,
+    html.dark .hover\:bg-slate-200:hover { background-color: #475569; }
+    html.dark .hover\:bg-rose-100:hover { background-color: rgba(244, 63, 94, 0.25); }
+    html.dark .hover\:bg-blue-100:hover,
+    html.dark .hover\:bg-blue-50\/40:hover { background-color: rgba(59, 130, 246, 0.22); }
+    html.dark input:not([type="checkbox"]):not([type="radio"]):not(#pin-unlock-input),
+    html.dark select,
+    html.dark textarea {
+      background-color: #0F172A;
+      color: #F8FAFC;
+      border-color: #334155;
+    }
+    html.dark input:not([type="checkbox"]):not([type="radio"]):not(#pin-unlock-input):focus,
+    html.dark select:focus,
+    html.dark textarea:focus {
+      border-color: #3B82F6;
+      box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.25);
+    }
+    html.dark input::placeholder, html.dark textarea::placeholder { color: #64748B; }
+
+    /* Keep PIN button bright & color picker ring visible */
+    html.dark #pin-unlock-btn { background-color: #FFFFFF; color: #1E3A8A; }
+    html.dark .peer:checked ~ .peer-checked\:ring-slate-900 {
+      --tw-ring-color: #F8FAFC;
+      --tw-ring-offset-color: #1E293B;
+    }
   </style>
 </head>
 <body>
@@ -173,11 +272,14 @@
           <i data-lucide="wallet" class="w-5 h-5"></i>
         </div>
         <div>
-          <h1 class="text-[15px] font-bold leading-tight text-slate-900">මුදල් පාලකය <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-md align-middle">v2</span></h1>
+          <h1 class="text-[15px] font-bold leading-tight text-slate-900">මුදල් පාලකය <span class="text-[10px] font-bold text-blue-600 bg-blue-50 px-1.5 py-0.5 rounded-md align-middle">v3</span></h1>
           <p class="text-[11px] text-slate-500 leading-tight">Personal Finance &amp; Loan Tracker</p>
         </div>
       </div>
       <div class="flex items-center gap-1.5">
+        <button id="theme-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="තීම් එක මාරු කරන්න / Theme" aria-label="Toggle Dark Mode">
+          <i data-lucide="moon" class="w-4 h-4"></i>
+        </button>
         <button id="privacy-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="ශේෂය සඟවන්න / Hide Balances" aria-label="Toggle Privacy Mode">
           <i data-lucide="eye" class="w-4 h-4"></i>
         </button>
@@ -356,7 +458,8 @@
           lastNotifiedDate: '',
           monthlyBudget: 0,
           privacyMode: false,
-          pinCode: ''
+          pinCode: '',
+          theme: 'light'
         };
         try {
           const raw = localStorage.getItem(SETTINGS_KEY);
@@ -681,7 +784,22 @@
         }
       }
 
+function applyTheme() {
+        const isDark = appSettings.theme === 'dark';
+        document.documentElement.classList.toggle('dark', isDark);
+        const metaTheme = document.querySelector('meta[name="theme-color"]');
+        if (metaTheme) metaTheme.setAttribute('content', isDark ? '#0F172A' : '#1D4ED8');
+      }
+
       function updateHeaderControls() {
+        const themeBtn = document.getElementById('theme-toggle-btn');
+        if (themeBtn) {
+          const isDark = appSettings.theme === 'dark';
+          themeBtn.innerHTML = `<i data-lucide="${isDark ? 'sun' : 'moon'}" class="w-4 h-4"></i>`;
+          themeBtn.className = isDark
+            ? 'w-8 h-8 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center'
+            : 'w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200';
+        }
         const eyeBtn = document.getElementById('privacy-toggle-btn');
         if (eyeBtn) {
           eyeBtn.innerHTML = `<i data-lucide="${appSettings.privacyMode ? 'eye-off' : 'eye'}" class="w-4 h-4"></i>`;
@@ -1461,10 +1579,13 @@
         if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
       }
 
-      function renderSummaryCharts() {
+function renderSummaryCharts() {
         destroyCharts();
         if (typeof window.Chart === 'undefined') return;
         const flow = computeCashflow(summaryPeriod);
+        const isDark = appSettings.theme === 'dark';
+        const chartText = isDark ? '#CBD5E1' : '#334155';
+        const gridColor = isDark ? '#334155' : '#F1F5F9';
 
         const expCanvas = document.getElementById('expense-chart');
         if (expCanvas) {
@@ -1475,14 +1596,14 @@
               type: 'doughnut',
               data: {
                 labels: entries.map(e => e[0]),
-                datasets: [{ data: entries.map(e => e[1]), backgroundColor: entries.map((_, i) => palette[i % palette.length]), borderWidth: 2, borderColor: '#FFFFFF' }]
+                datasets: [{ data: entries.map(e => e[1]), backgroundColor: entries.map((_, i) => palette[i % palette.length]), borderWidth: 2, borderColor: isDark ? '#1E293B' : '#FFFFFF' }]
               },
               options: {
                 responsive: true,
                 maintainAspectRatio: false,
                 cutout: '62%',
                 plugins: {
-                  legend: { position: 'bottom', labels: { boxWidth: 10, padding: 10, font: { size: 11 } } },
+                  legend: { position: 'bottom', labels: { color: chartText, boxWidth: 10, padding: 10, font: { size: 11 } } },
                   tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${formatRs(ctx.parsed)}` } }
                 }
               }
@@ -1506,14 +1627,13 @@
                 tooltip: { callbacks: { label: ctx => ` ${formatRs(ctx.parsed.y)}` } }
               },
               scales: {
-                y: { beginAtZero: true, grid: { color: '#F1F5F9' }, ticks: { font: { size: 10 }, callback: v => appSettings.privacyMode ? '•••' : 'Rs. ' + Number(v).toLocaleString('en-LK') } },
-                x: { grid: { display: false }, ticks: { font: { size: 11, weight: 'bold' } } }
+                y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: chartText, font: { size: 10 }, callback: v => appSettings.privacyMode ? '•••' : 'Rs. ' + Number(v).toLocaleString('en-LK') } },
+                x: { grid: { display: false }, ticks: { color: chartText, font: { size: 11, weight: 'bold' } } }
               }
             }
           });
         }
       }
-
       // ===== Modals & Forms =====
       function bindAmountChips(inputId) {
         document.querySelectorAll('[data-add-amt]').forEach(btn => {
@@ -2192,6 +2312,12 @@
         });
       });
 
+      document.getElementById('theme-toggle-btn').addEventListener('click', () => {
+        appSettings.theme = appSettings.theme === 'dark' ? 'light' : 'dark';
+        saveSettings(appSettings);
+        applyTheme();
+        render();
+      });
       document.getElementById('privacy-toggle-btn').addEventListener('click', () => {
         appSettings.privacyMode = !appSettings.privacyMode;
         saveSettings(appSettings);
@@ -2252,6 +2378,7 @@
       }
 
       // Init
+      applyTheme();
       if (appSettings.pinCode) {
         document.getElementById('pin-overlay').classList.add('open');
       }
