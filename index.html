@@ -281,12 +281,15 @@
           <p class="text-[11px] text-slate-500 leading-tight">Personal Finance &amp; Loan Tracker</p>
         </div>
       </div>
-      <div class="flex items-center gap-1.5">
+      <div class="flex items-center gap-1">
         <button id="theme-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="තීම් එක මාරු කරන්න / Theme" aria-label="Toggle Dark Mode">
           <i data-lucide="moon" class="w-4 h-4"></i>
         </button>
         <button id="privacy-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="ශේෂය සඟවන්න / Hide Balances" aria-label="Toggle Privacy Mode">
           <i data-lucide="eye" class="w-4 h-4"></i>
+        </button>
+        <button id="settings-toggle-btn" class="w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200" title="සැකසුම් / Settings" aria-label="Open Settings">
+          <i data-lucide="settings" class="w-4 h-4"></i>
         </button>
         <button id="header-install-btn" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-xl bg-blue-600 text-white text-[11px] font-bold shadow-sm">
           <i data-lucide="download" class="w-3.5 h-3.5"></i>
@@ -952,8 +955,24 @@ function getTotalCashAndBankBalance() {
           if (wasHome && tab !== 'home') pushBackState('tab');
           else if (!wasHome && tab === 'home') popBackState();
         }
-        const fab = document.getElementById('fab-add-btn');
+      const fab = document.getElementById('fab-add-btn');
         if (fab) fab.classList.remove('fab-hidden');
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function openSettingsView() {
+        if (isSettingsOpen) return;
+        isSettingsOpen = true;
+        pushBackState('settings');
+        render();
+        window.scrollTo({ top: 0, behavior: 'instant' });
+      }
+
+      function closeSettingsView(fromPopstate = false) {
+        if (!isSettingsOpen) return;
+        isSettingsOpen = false;
+        if (!fromPopstate) popBackState();
         render();
         window.scrollTo({ top: 0, behavior: 'instant' });
       }
@@ -1028,6 +1047,12 @@ function applyTheme() {
             ? 'w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center'
             : 'w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200';
         }
+const settingsBtn = document.getElementById('settings-toggle-btn');
+        if (settingsBtn) {
+          settingsBtn.className = isSettingsOpen
+            ? 'w-8 h-8 rounded-xl bg-blue-100 text-blue-700 flex items-center justify-center'
+            : 'w-8 h-8 rounded-xl bg-slate-100 text-slate-600 flex items-center justify-center hover:bg-slate-200';
+        }
         const installBtn = document.getElementById('header-install-btn');
         if (installBtn) {
           installBtn.classList.toggle('hidden', !deferredInstallPrompt);
@@ -1038,21 +1063,30 @@ function applyTheme() {
       // ===== Render Engine =====
       function render() {
         document.querySelectorAll('.nav-item').forEach(btn => {
-          btn.classList.toggle('active', btn.dataset.tab === activeTab);
+          btn.classList.toggle('active', !isSettingsOpen && btn.dataset.tab === activeTab);
         });
         const pendingCount = getActivePendingLoanCount();
         const dot = document.getElementById('nav-loans-dot');
         if (dot) dot.classList.toggle('hidden', pendingCount === 0);
 
+        const fab = document.getElementById('fab-add-btn');
+        if (fab) fab.classList.toggle('hidden', isSettingsOpen);
+
         updateHeaderControls();
-        if (activeTab !== 'summary') destroyCharts();
+        if (isSettingsOpen || activeTab !== 'summary') destroyCharts();
 
         const main = document.getElementById('main-content');
-        if (activeTab === 'home') main.innerHTML = renderHome();
-        else if (activeTab === 'transactions') main.innerHTML = renderTransactions();
-        else if (activeTab === 'accounts') main.innerHTML = renderAccounts();
-        else if (activeTab === 'loans') main.innerHTML = renderLoans();
-        else if (activeTab === 'summary') {
+        if (isSettingsOpen) {
+          main.innerHTML = renderSettings();
+        } else if (activeTab === 'home') {
+          main.innerHTML = renderHome();
+        } else if (activeTab === 'transactions') {
+          main.innerHTML = renderTransactions();
+        } else if (activeTab === 'accounts') {
+          main.innerHTML = renderAccounts();
+        } else if (activeTab === 'loans') {
+          main.innerHTML = renderLoans();
+        } else if (activeTab === 'summary') {
           main.innerHTML = renderSummary();
           setTimeout(renderSummaryCharts, 20);
         }
@@ -1060,7 +1094,7 @@ function applyTheme() {
         bindDynamicEvents();
         refreshIcons();
       }
-
+      
       function renderHome() {
         const totalBalance = getTotalCashAndBankBalance();
         const pendingLoans = getTotalPendingLoans();
@@ -1683,7 +1717,7 @@ function getFilteredTransactionItems() {
 
         return `
           <div class="mb-3">
-            <h2 class="text-lg font-extrabold text-slate-900">සාරාංශය සහ සැකසුම් (Summary)</h2>
+            <h2 class="text-lg font-extrabold text-slate-900">සාරාංශය (Summary &amp; Analytics)</h2>
             <p class="text-[11px] text-slate-500">Transfers සහ ණය මෙම සාරාංශයෙන් බැහැර කර ඇත</p>
           </div>
 
@@ -1745,12 +1779,26 @@ function getFilteredTransactionItems() {
           </div>
 
           <!-- Savings Goals Quick Add -->
-          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4 flex items-center justify-between">
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm flex items-center justify-between">
             <div>
               <h3 class="text-[13px] font-bold text-slate-800">ඉතිරි කිරීමේ ඉලක්ක (Savings Goals)</h3>
               <p class="text-[11px] text-slate-500">දැනට ඉලක්ක ${state.goals.length} ක් ඇත</p>
             </div>
             <button data-action="open-add-goal" class="px-3 py-1.5 rounded-xl bg-emerald-600 text-white text-[12px] font-bold">+ Goal</button>
+          </div>
+        `;
+      }
+
+      function renderSettings() {
+        return `
+          <div class="flex items-center gap-2.5 mb-4">
+            <button data-action="close-settings" class="w-9 h-9 rounded-xl bg-white border border-slate-200/80 text-slate-700 flex items-center justify-center shadow-sm hover:bg-slate-100" aria-label="Back">
+              <i data-lucide="arrow-left" class="w-4 h-4"></i>
+            </button>
+            <div>
+              <h2 class="text-lg font-extrabold text-slate-900 leading-tight">සැකසුම් (Settings)</h2>
+              <p class="text-[11px] text-slate-500">ආරක්ෂාව, වර්ග, Notifications සහ Backup</p>
+            </div>
           </div>
 
           <!-- Custom Categories -->
@@ -1833,7 +1881,6 @@ function getFilteredTransactionItems() {
           </div>
         `;
       }
-
       function destroyCharts() {
         if (expenseChartInstance) { expenseChartInstance.destroy(); expenseChartInstance = null; }
         if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
@@ -2792,6 +2839,7 @@ function renderSummaryCharts() {
             e.stopPropagation();
             const action = el.dataset.action;
             if (action === 'goto-tab') { navigateToTab(el.dataset.tab); }
+            else if (action === 'close-settings') { closeSettingsView(); }
             else if (action === 'goto-loans') { loanSubTab = 'pending'; navigateToTab('loans'); }
             else if (action === 'goto-account' || action === 'filter-tx-by-account') { txFilterAccount = el.dataset.id; txFilterType = 'all'; navigateToTab('transactions'); }
             else if (action === 'open-add-tx') openTransactionForm(el.dataset.type || 'expense');
@@ -2992,6 +3040,10 @@ function renderSummaryCharts() {
         saveSettings(appSettings);
         render();
       });
+      document.getElementById('settings-toggle-btn').addEventListener('click', () => {
+        if (isSettingsOpen) closeSettingsView();
+        else openSettingsView();
+      });
 
       document.getElementById('header-install-btn').addEventListener('click', triggerInstallPrompt);
       document.getElementById('fab-add-btn').addEventListener('click', openQuickAddChooser);
@@ -3055,7 +3107,7 @@ function renderSummaryCharts() {
         e.preventDefault();
         deferredInstallPrompt = e;
         updateHeaderControls();
-        if (activeTab === 'summary') render();
+        if (isSettingsOpen) render();
       });
 
       // Immediate Service Worker Registration (PWABuilder-friendly)
