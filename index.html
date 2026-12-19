@@ -101,7 +101,7 @@
       inset: 0;
       background: rgba(15, 23, 42, 0.55);
       backdrop-filter: blur(2px);
-      z-index: 80;
+      z-index: 98;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -341,6 +341,7 @@
       <input id="pin-unlock-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="mt-4 w-full text-center text-2xl tracking-[0.5em] font-bold py-3 rounded-2xl bg-white/15 border border-white/30 text-white placeholder-white/40" />
       <p id="pin-error-msg" class="text-[11px] text-rose-300 mt-2 h-4"></p>
       <button id="pin-unlock-btn" class="mt-3 w-full py-3 rounded-2xl bg-white text-blue-900 font-extrabold text-sm shadow-lg">විවෘත කරන්න (Unlock)</button>
+      <button id="pin-forgot-btn" type="button" class="mt-3 w-full py-2 rounded-xl text-[12px] font-semibold text-blue-200 hover:text-white transition-colors">PIN අමතකද? (Forgot PIN)</button>
     </div>
   </div>
 
@@ -459,6 +460,7 @@
           monthlyBudget: 0,
           privacyMode: false,
           pinCode: '',
+          pinSalt: '',
           theme: 'light'
         };
         try {
@@ -481,7 +483,9 @@
       let txFilterType = 'all';
       let txFilterAccount = 'all';
       let txSearchQuery = '';
+      let isTxSearchComposing = false;
       let showLoanMovesInTx = false;
+      let pinMigrationPromise = null;
       let loanSubTab = 'pending';
       let summaryPeriod = 'month';
       let expenseChartInstance = null;
@@ -490,6 +494,105 @@
       let deferredInstallPrompt = null;
       let storagePersistent = null;
       let swRegistered = false;
+
+      // ===== PIN Hashing & Migration (SHA-256) =====
+      function isLegacyPlainPin(val) {
+        return typeof val === 'string' && /^\d{4}$/.test(val);
+      }
+
+      function generatePinSalt() {
+        const arr = new Uint8Array(16);
+        if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+          window.crypto.getRandomValues(arr);
+        } else {
+          for (let i = 0; i < arr.length; i++) arr[i] = Math.floor(Math.random() * 256);
+        }
+        return Array.from(arr, b => b.toString(16).padStart(2, '0')).join('');
+      }
+
+      function fallbackHashPin(input) {
+        let h1 = 0xdeadbeef ^ input.length;
+        let h2 = 0x41c6ce57 ^ input.length;
+        for (let i = 0; i < input.length; i++) {
+          const ch = input.charCodeAt(i);
+          h1 = Math.imul(h1 ^ ch, 2654435761);
+          h2 = Math.imul(h2 ^ ch, 1597334677);
+        }
+        h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+        h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+        return 'fb:' + (h2 >>> 0).toString(16).padStart(8, '0') + (h1 >>> 0).toString(16).padStart(8, '0');
+      }
+
+      async function hashPinValue(pin, salt) {
+        const raw = `${salt}:${pin}`;
+        if (window.crypto && window.crypto.subtle && typeof TextEncoder !== 'undefined') {
+          try {
+            const bytes = new TextEncoder().encode(raw);
+            const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+            const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+            return `sha256:${hex}`;
+          } catch (e) {}
+        }
+        return fallbackHashPin(raw);
+      }
+
+      async function setHashedPin(pin) {
+        if (!pin) {
+          appSettings.pinCode = '';
+          appSettings.pinSalt = '';
+          saveSettings(appSettings);
+          return;
+        }
+        const salt = generatePinSalt();
+        appSettings.pinSalt = salt;
+        appSettings.pinCode = await hashPinValue(pin, salt);
+        saveSettings(appSettings);
+      }
+
+      async function verifyPinInput(pin) {
+        if (!appSettings.pinCode) return true;
+        if (pinMigrationPromise) await pinMigrationPromise;
+        if (isLegacyPlainPin(appSettings.pinCode)) {
+          return pin === appSettings.pinCode;
+        }
+        const stored = String(appSettings.pinCode);
+        const raw = `${appSettings.pinSalt || ''}:${pin}`;
+        if (stored.startsWith('sha256:')) {
+          if (window.crypto && window.crypto.subtle && typeof TextEncoder !== 'undefined') {
+            try {
+              const bytes = new TextEncoder().encode(raw);
+              const digest = await window.crypto.subtle.digest('SHA-256', bytes);
+              const hex = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+              return stored === `sha256:${hex}`;
+            } catch (e) {}
+          }
+          return false;
+        }
+        if (stored.startsWith('fb:')) {
+          return stored === fallbackHashPin(raw);
+        }
+        return false;
+      }
+
+      function migrateLegacyPinIfNeeded() {
+        if (isLegacyPlainPin(appSettings.pinCode)) {
+          const oldPin = appSettings.pinCode;
+          pinMigrationPromise = setHashedPin(oldPin)
+            .catch(() => {})
+            .finally(() => { pinMigrationPromise = null; });
+        }
+      }
+
+      function lockAppOverlay() {
+        if (!appSettings.pinCode) return;
+        const overlay = document.getElementById('pin-overlay');
+        if (!overlay) return;
+        overlay.classList.add('open');
+        const inp = document.getElementById('pin-unlock-input');
+        const err = document.getElementById('pin-error-msg');
+        if (inp) inp.value = '';
+        if (err) err.textContent = '';
+      }
 
       function uid(prefix) {
         return `${prefix}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`;
@@ -1102,11 +1205,7 @@ function applyTheme() {
         `;
       }
 
-      function renderTransactions() {
-        const accountOptions = state.accounts.map(a =>
-          `<option value="${escapeHtml(a.id)}" ${txFilterAccount === a.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`
-        ).join('');
-
+function getFilteredTransactionItems() {
         let items = state.transactions.map(tx => ({ kind: 'tx', date: tx.date, createdAt: tx.createdAt || 0, data: tx }));
         if (showLoanMovesInTx && txFilterType === 'all') {
           for (const loan of state.loans) {
@@ -1117,6 +1216,7 @@ function applyTheme() {
           }
         }
 
+        const q = txSearchQuery.trim().toLowerCase();
         const filtered = items.filter(item => {
           if (item.kind === 'tx') {
             const tx = item.data;
@@ -1126,8 +1226,7 @@ function applyTheme() {
                 if (tx.accountId !== txFilterAccount && tx.toAccountId !== txFilterAccount) return false;
               } else if (tx.accountId !== txFilterAccount) return false;
             }
-            if (txSearchQuery.trim()) {
-              const q = txSearchQuery.toLowerCase();
+            if (q) {
               const cat = getCategoryById(tx.categoryId);
               const acc = getAccountById(tx.accountId);
               const toAcc = getAccountById(tx.toAccountId);
@@ -1137,30 +1236,36 @@ function applyTheme() {
             return true;
           } else if (item.kind === 'loan_out') {
             if (txFilterAccount !== 'all' && item.data.sourceAccountId !== txFilterAccount) return false;
-            if (txSearchQuery.trim()) {
+            if (q) {
               const hay = `${item.data.personName} ${item.data.note || ''} ණය loan`.toLowerCase();
-              if (!hay.includes(txSearchQuery.toLowerCase())) return false;
+              if (!hay.includes(q)) return false;
             }
             return true;
           } else {
             if (txFilterAccount !== 'all' && item.data.destinationAccountId !== txFilterAccount) return false;
-            if (txSearchQuery.trim()) {
+            if (q) {
               const hay = `${item.personName} ${item.data.note || ''} ආපසු repayment loan`.toLowerCase();
-              if (!hay.includes(txSearchQuery.toLowerCase())) return false;
+              if (!hay.includes(q)) return false;
             }
             return true;
           }
         });
 
         filtered.sort((a, b) => (b.date || '').localeCompare(a.date || '') || b.createdAt - a.createdAt);
+        return filtered;
+      }
 
-        const listHtml = filtered.length === 0 ? `
-          <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center mt-4">
-            <i data-lucide="search-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
-            <p class="text-[14px] font-bold text-slate-700">ගනුදෙනු හමු නොවීය</p>
-            <p class="text-[12px] text-slate-500 mt-1">Filter වෙනස් කරන්න හෝ නව ගනුදෙනුවක් එකතු කරන්න.</p>
-          </div>
-        ` : filtered.map(item => {
+      function buildTransactionListHtml(filtered) {
+        if (filtered.length === 0) {
+          return `
+            <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center mt-4">
+              <i data-lucide="search-x" class="w-10 h-10 text-slate-300 mx-auto mb-2"></i>
+              <p class="text-[14px] font-bold text-slate-700">ගනුදෙනු හමු නොවීය</p>
+              <p class="text-[12px] text-slate-500 mt-1">Filter වෙනස් කරන්න හෝ නව ගනුදෙනුවක් එකතු කරන්න.</p>
+            </div>
+          `;
+        }
+        return filtered.map(item => {
           if (item.kind === 'tx') return renderTransactionRow(item.data);
           if (item.kind === 'loan_out') {
             const acc = getAccountById(item.data.sourceAccountId);
@@ -1196,12 +1301,43 @@ function applyTheme() {
             `;
           }
         }).join('');
+      }
+
+      function updateTxListOnly() {
+        const listEl = document.getElementById('tx-list-container');
+        const countEl = document.getElementById('tx-records-count');
+        if (!listEl) return;
+        const filtered = getFilteredTransactionItems();
+        if (countEl) countEl.textContent = `${filtered.length} records`;
+        listEl.innerHTML = buildTransactionListHtml(filtered);
+        listEl.querySelectorAll('[data-action]').forEach(el => {
+          el.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const action = el.dataset.action;
+            if (action === 'edit-tx') {
+              const tx = state.transactions.find(t => t.id === el.dataset.id);
+              if (tx) openTransactionForm(tx.type, tx);
+            } else if (action === 'goto-tab') {
+              activeTab = el.dataset.tab;
+              render();
+            }
+          });
+        });
+        refreshIcons();
+      }
+
+      function renderTransactions() {
+        const accountOptions = state.accounts.map(a =>
+          `<option value="${escapeHtml(a.id)}" ${txFilterAccount === a.id ? 'selected' : ''}>${escapeHtml(a.name)}</option>`
+        ).join('');
+        const filtered = getFilteredTransactionItems();
+        const listHtml = buildTransactionListHtml(filtered);
 
         return `
           <div class="flex items-center justify-between mb-3">
             <div>
               <h2 class="text-lg font-extrabold text-slate-900">ගනුදෙනු (Transactions)</h2>
-              <p class="text-[11px] text-slate-500">${filtered.length} records</p>
+              <p id="tx-records-count" class="text-[11px] text-slate-500">${filtered.length} records</p>
             </div>
             <button data-action="open-add-tx" data-type="expense" class="px-3 py-1.5 rounded-xl bg-blue-600 text-white text-[12px] font-semibold flex items-center gap-1 shadow-sm">
               <i data-lucide="plus" class="w-3.5 h-3.5"></i><span>Add</span>
@@ -1238,10 +1374,9 @@ function applyTheme() {
             `).join('')}
           </div>
 
-          <div class="space-y-2.5">${listHtml}</div>
+          <div id="tx-list-container" class="space-y-2.5">${listHtml}</div>
         `;
       }
-
       function renderAccounts() {
         const total = getTotalCashAndBankBalance();
         const cards = state.accounts.map(acc => {
@@ -1876,7 +2011,7 @@ function renderSummaryCharts() {
           if (!personName || !amount || amount <= 0) { showToast('නම සහ නිවැරදි මුදල ඇතුළත් කරන්න', 'error'); return; }
           state.loans.push({ id: uid('loan'), personName, amount, dateLent, dueDate, phone, sourceAccountId, note, repayments: [], createdAt: Date.now() });
           saveState(); closeSheet(); loanSubTab = 'pending'; render();
-          showToast(`${personName} ට දුන් ${formatRsRaw(amount)} සටහන් කළා`);
+          showToast(`${personName} ට දුන් ${formatRsCompact(amount)} සටහන් කළා`);
         });
       }
 
@@ -1974,7 +2109,7 @@ function renderSummaryCharts() {
           <form id="goal-topup-form" class="space-y-4">
             <div class="bg-emerald-50 rounded-xl p-3 text-[12px] text-emerald-800 flex justify-between">
               <span>දැනට ඉතිරි:</span>
-              <strong class="tabular-nums">${formatRsRaw(goal.saved)} / ${formatRsRaw(goal.target)}</strong>
+              <strong class="tabular-nums">${formatRsCompact(goal.saved)} / ${formatRsCompact(goal.target)}</strong>
             </div>
             <div>
               <label class="block text-[12px] font-semibold text-slate-700 mb-1">එකතු කරන මුදල (Rs.)</label>
@@ -1994,39 +2129,69 @@ function renderSummaryCharts() {
       }
 
       function openPinModal() {
+        const hasPin = Boolean(appSettings.pinCode);
         openSheet('4-Digit PIN Lock (ආරක්ෂක අගුළ)', `
-          <form id="pin-form" class="space-y-4">
-            <p class="text-[12px] text-slate-600">ඇප් එක විවෘත කරන සෑම විටම අංක 4 PIN එකක් ඉල්ලීමට සකසන්න.</p>
+          <form id="pin-form" class="space-y-3.5">
+            <p class="text-[12px] text-slate-600 leading-relaxed">ඇප් එක විවෘත කරද්දී හා background ගිහින් ආපසු එද්දී අංක 4 PIN එකක් ඉල්ලනවා. PIN එක SHA-256 hash කරලා දුරකථනයේම සුරැකේ.</p>
+            ${hasPin ? `
+              <div>
+                <label class="block text-[12px] font-semibold text-slate-700 mb-1">දැනට තියෙන PIN කේතය (Current PIN)</label>
+                <input id="pin-current-input" type="password" inputmode="numeric" maxlength="4" placeholder="••••" class="w-full px-3.5 py-2.5 text-center text-lg tracking-[0.4em] font-bold bg-slate-50 border border-slate-200 rounded-xl" />
+              </div>
+            ` : ''}
             <div>
-              <label class="block text-[12px] font-semibold text-slate-700 mb-1">නව අංක 4 PIN කේතය (හිස්ව තැබුවොත් අගුළ ඉවත් වේ)</label>
-              <input id="pin-new-input" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}|" value="${escapeHtml(appSettings.pinCode)}" placeholder="1234" class="w-full px-3.5 py-3 text-center text-xl tracking-[0.4em] font-bold bg-slate-50 border border-slate-200 rounded-xl" />
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">නව අංක 4 PIN කේතය (New PIN)</label>
+              <input id="pin-new-input" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="••••" class="w-full px-3.5 py-2.5 text-center text-lg tracking-[0.4em] font-bold bg-slate-50 border border-slate-200 rounded-xl" />
             </div>
-            <div class="flex gap-2">
-              ${appSettings.pinCode ? `<button type="button" id="pin-remove-btn" class="px-4 py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-[13px]">අගුළ ඉවත් කරන්න</button>` : ''}
+            <div>
+              <label class="block text-[12px] font-semibold text-slate-700 mb-1">නව PIN එක නැවත ගහන්න (Confirm PIN)</label>
+              <input id="pin-confirm-input" type="password" inputmode="numeric" maxlength="4" pattern="\\d{4}" placeholder="••••" class="w-full px-3.5 py-2.5 text-center text-lg tracking-[0.4em] font-bold bg-slate-50 border border-slate-200 rounded-xl" />
+            </div>
+            <div class="flex gap-2 pt-1">
+              ${hasPin ? `<button type="button" id="pin-remove-btn" class="px-4 py-3 rounded-xl bg-rose-50 text-rose-600 font-bold text-[13px]">අගුළ ඉවත් කරන්න</button>` : ''}
               <button type="submit" class="flex-1 py-3 rounded-xl bg-blue-600 text-white font-bold text-[14px]">සුරකින්න (Save PIN)</button>
             </div>
           </form>
         `);
         const remBtn = document.getElementById('pin-remove-btn');
         if (remBtn) {
-          remBtn.addEventListener('click', () => {
-            appSettings.pinCode = '';
-            saveSettings(appSettings); closeSheet(); render(); showToast('PIN අගුළ ඉවත් කරන ලදී');
+          remBtn.addEventListener('click', async () => {
+            const cur = (document.getElementById('pin-current-input')?.value || '').trim();
+            if (!(await verifyPinInput(cur))) {
+              showToast('දැනට තියෙන PIN කේතය වැරදියි', 'error');
+              return;
+            }
+            await setHashedPin('');
+            closeSheet();
+            render();
+            showToast('PIN අගුළ ඉවත් කරන ලදී');
           });
         }
-        document.getElementById('pin-form').addEventListener('submit', (e) => {
+        document.getElementById('pin-form').addEventListener('submit', async (e) => {
           e.preventDefault();
-          const val = document.getElementById('pin-new-input').value.trim();
-          if (val !== '' && !/^\d{4}$/.test(val)) {
+          if (hasPin) {
+            const cur = (document.getElementById('pin-current-input')?.value || '').trim();
+            if (!(await verifyPinInput(cur))) {
+              showToast('දැනට තියෙන PIN කේතය වැරදියි', 'error');
+              return;
+            }
+          }
+          const val = (document.getElementById('pin-new-input')?.value || '').trim();
+          const confirmVal = (document.getElementById('pin-confirm-input')?.value || '').trim();
+          if (!/^\d{4}$/.test(val)) {
             showToast('කරුණාකර හරියටම ඉලක්කම් 4 ක් ඇතුළත් කරන්න', 'error');
             return;
           }
-          appSettings.pinCode = val;
-          saveSettings(appSettings); closeSheet(); render();
-          showToast(val ? 'PIN අගුළ සක්‍රීය කරන ලදී!' : 'PIN අගුළ ඉවත් කරන ලදී');
+          if (val !== confirmVal) {
+            showToast('PIN කේත දෙක එකම විය යුතුයි', 'error');
+            return;
+          }
+          await setHashedPin(val);
+          closeSheet();
+          render();
+          showToast('PIN අගුළ ආරක්ෂිතව සක්‍රීය කරන ලදී!');
         });
       }
-
       function openCategoryForm() {
         openSheet('නව වර්ගයක් එක් කරන්න (Add Category)', `
           <form id="cat-form" class="space-y-4">
@@ -2271,14 +2436,21 @@ function renderSummaryCharts() {
           });
         });
 
-        const txSearch = document.getElementById('tx-search-input');
+      const txSearch = document.getElementById('tx-search-input');
         if (txSearch) {
+          txSearch.addEventListener('compositionstart', () => {
+            isTxSearchComposing = true;
+          });
+          txSearch.addEventListener('compositionend', (e) => {
+            isTxSearchComposing = false;
+            txSearchQuery = e.target.value;
+            updateTxListOnly();
+          });
           txSearch.addEventListener('input', (e) => {
             txSearchQuery = e.target.value;
-            const pos = e.target.selectionStart;
-            render();
-            const newEl = document.getElementById('tx-search-input');
-            if (newEl) { newEl.focus(); newEl.setSelectionRange(pos, pos); }
+            if (!isTxSearchComposing && !e.isComposing) {
+              updateTxListOnly();
+            }
           });
         }
         const txAccFilter = document.getElementById('tx-account-filter');
@@ -2336,9 +2508,14 @@ function renderSummaryCharts() {
       });
 
       // PIN unlock handler
-      function tryUnlockPin() {
+      async function tryUnlockPin() {
         const val = document.getElementById('pin-unlock-input').value.trim();
-        if (val === appSettings.pinCode) {
+        if (!val) {
+          document.getElementById('pin-error-msg').textContent = 'PIN කේතය ඇතුළත් කරන්න';
+          return;
+        }
+        const ok = await verifyPinInput(val);
+        if (ok) {
           document.getElementById('pin-overlay').classList.remove('open');
           document.getElementById('pin-unlock-input').value = '';
           document.getElementById('pin-error-msg').textContent = '';
@@ -2349,6 +2526,33 @@ function renderSummaryCharts() {
       document.getElementById('pin-unlock-btn').addEventListener('click', tryUnlockPin);
       document.getElementById('pin-unlock-input').addEventListener('keydown', (e) => { if (e.key === 'Enter') tryUnlockPin(); });
 
+      document.getElementById('pin-forgot-btn').addEventListener('click', () => {
+        openConfirm({
+          title: 'PIN කේතය අමතකද?',
+          message: 'PIN කේතය reset කරන්න නම් මෙම දුරකථනයේ ඇති සියලුම local දත්ත (ගිණුම්, ගනුදෙනු, ණය, ඉලක්ක) මැකී යයි. කලින් ගත් JSON Backup එකක් තිබේ නම් Reset කළ පසු Restore කරගන්න පුළුවන්. ඉදිරියට යන්නද?',
+          okText: 'දත්ත මකා PIN ඉවත් කරන්න',
+          danger: true,
+          onConfirm: () => {
+            state = getDefaultState();
+            saveState();
+            appSettings.pinCode = '';
+            appSettings.pinSalt = '';
+            appSettings.monthlyBudget = 0;
+            saveSettings(appSettings);
+            document.getElementById('pin-overlay').classList.remove('open');
+            document.getElementById('pin-unlock-input').value = '';
+            document.getElementById('pin-error-msg').textContent = '';
+            render();
+            showToast('දත්ත සහ PIN අගුළ Reset කළා. Backup එකක් ඇත්නම් Restore කරන්න.', 'warn');
+          }
+        });
+      });
+
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'hidden' && appSettings.pinCode) {
+          lockAppOverlay();
+        }
+      });
       // PWA Install Prompt
       window.addEventListener('beforeinstallprompt', (e) => {
         e.preventDefault();
@@ -2380,7 +2584,8 @@ function renderSummaryCharts() {
       // Init
       applyTheme();
       if (appSettings.pinCode) {
-        document.getElementById('pin-overlay').classList.add('open');
+        lockAppOverlay();
+        migrateLegacyPinIfNeeded();
       }
       checkStoragePersistence();
       render();
