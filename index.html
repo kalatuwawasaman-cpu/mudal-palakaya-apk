@@ -3096,7 +3096,7 @@ function renderSummaryCharts() {
         lastScrollY = curY;
       }, { passive: true });
 
-      // Init
+    // Init
       applyTheme();
       updateStatusBadge();
       if (appSettings.pinCode) {
@@ -3104,6 +3104,10 @@ function renderSummaryCharts() {
         migrateLegacyPinIfNeeded();
       }
       checkStoragePersistence();
+      render();
+      handleUrlShortcut();
+      setTimeout(checkAndNotifyDueLoans, 1200);
+    })();
   </script>
 </body>
 </html>
