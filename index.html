@@ -1481,13 +1481,14 @@ const settingsBtn = document.getElementById('settings-toggle-btn');
         }
 
         return `
-          <div data-action="edit-tx" data-id="${escapeHtml(tx.id)}" class="card-tap cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center gap-3">
-            <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0">
+          <div data-action="edit-tx" data-id="${escapeHtml(tx.id)}" class="card-tap cursor-pointer bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-start gap-3">
+            <div class="w-10 h-10 rounded-xl ${iconBg} flex items-center justify-center shrink-0 mt-0.5">
               <i data-lucide="${escapeHtml(icon)}" class="w-5 h-5"></i>
             </div>
             <div class="flex-1 min-w-0">
-              <p class="text-[13px] font-bold text-slate-800 truncate">${escapeHtml(title)}</p>
-              <p class="text-[11px] text-slate-500 truncate mt-0.5">${tx.note ? escapeHtml(tx.note) + ' · ' : ''}${escapeHtml(subAcc)}</p>
+              <p class="text-[13px] font-bold text-slate-800 break-words leading-snug">${escapeHtml(title)}</p>
+              ${tx.note ? `<p class="text-[12px] text-slate-600 mt-1 whitespace-normal break-words leading-relaxed">${escapeHtml(tx.note)}</p>` : ''}
+              <p class="text-[11px] text-slate-500 mt-1 break-words">${escapeHtml(subAcc)}</p>
               <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(tx.date)}</p>
             </div>
             <div class="text-right shrink-0">
@@ -1560,15 +1561,16 @@ function getFilteredTransactionItems() {
         }
         return filtered.map(item => {
           if (item.kind === 'tx') return renderTransactionRow(item.data);
-        if (item.kind === 'loan_out') {
+          if (item.kind === 'loan_out') {
             const isBorrowed = getLoanDirection(item.data) === 'borrowed';
             const acc = getAccountById(item.data.sourceAccountId);
             return `
-              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer ${isBorrowed ? 'bg-rose-50/60 border-rose-200/80' : 'bg-amber-50/50 border-amber-200/70'} rounded-2xl p-3.5 border flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'} flex items-center justify-center shrink-0"><i data-lucide="${isBorrowed ? 'arrow-down-circle' : 'hand-coins'}" class="w-5 h-5"></i></div>
+              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer ${isBorrowed ? 'bg-rose-50/60 border-rose-200/80' : 'bg-amber-50/50 border-amber-200/70'} rounded-2xl p-3.5 border flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'} flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="${isBorrowed ? 'arrow-down-circle' : 'hand-coins'}" class="w-5 h-5"></i></div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-[13px] font-bold text-slate-800 truncate">${isBorrowed ? 'ණය ගත්තා' : 'ණය දුන්නා'}: ${escapeHtml(item.data.personName)}</p>
-                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
+                  <p class="text-[13px] font-bold text-slate-800 break-words leading-snug">${isBorrowed ? 'ණය ගත්තා' : 'ණය දුන්නා'}: ${escapeHtml(item.data.personName)}</p>
+                  ${item.data.note ? `<p class="text-[12px] text-slate-600 mt-1 whitespace-normal break-words leading-relaxed">${escapeHtml(item.data.note)}</p>` : ''}
+                  <p class="text-[11px] text-slate-500 mt-1 break-words">${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
                   <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
                 </div>
                 <div class="text-right shrink-0">
@@ -1582,11 +1584,12 @@ function getFilteredTransactionItems() {
             const isBorrowed = getLoanDirection(parentLoan) === 'borrowed';
             const acc = getAccountById(item.data.destinationAccountId);
             return `
-              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/40 rounded-2xl p-3.5 border border-amber-200/60 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} flex items-center justify-center shrink-0"><i data-lucide="undo-2" class="w-5 h-5"></i></div>
+              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/40 rounded-2xl p-3.5 border border-amber-200/60 flex items-start gap-3">
+                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} flex items-center justify-center shrink-0 mt-0.5"><i data-lucide="undo-2" class="w-5 h-5"></i></div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-[13px] font-bold text-slate-800 truncate">${isBorrowed ? 'ණය ගෙව්වා' : 'ණය ආපසු'}: ${escapeHtml(item.personName)}</p>
-                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${isBorrowed ? '←' : '→'} ${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
+                  <p class="text-[13px] font-bold text-slate-800 break-words leading-snug">${isBorrowed ? 'ණය ගෙව්වා' : 'ණය ආපසු'}: ${escapeHtml(item.personName)}</p>
+                  ${item.data.note ? `<p class="text-[12px] text-slate-600 mt-1 whitespace-normal break-words leading-relaxed">${escapeHtml(item.data.note)}</p>` : ''}
+                  <p class="text-[11px] text-slate-500 mt-1 break-words">${isBorrowed ? '←' : '→'} ${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
                   <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
                 </div>
                 <div class="text-right shrink-0">
@@ -1776,18 +1779,18 @@ function getFilteredTransactionItems() {
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
             : (info.status === 'Partial' ? 'bg-blue-50 text-blue-700 border-blue-200' : (isBorrowed ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'));
           const barColor = info.status === 'Settled' ? 'bg-emerald-500' : (info.status === 'Partial' ? 'bg-blue-500' : (isBorrowed ? 'bg-rose-500' : 'bg-amber-400'));
-
           const repList = Array.isArray(loan.repayments) && loan.repayments.length > 0 ? `
             <div class="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
               <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${isBorrowed ? 'ආපසු ගෙවීම්' : 'ආපසු ලැබීම්'} (${loan.repayments.length})</p>
               ${loan.repayments.map(rep => {
                 const dest = getAccountById(rep.destinationAccountId);
                 return `
-                  <div class="flex items-center justify-between text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5">
-                    <div class="min-w-0 truncate">
-                      <span class="font-semibold ${isBorrowed ? 'text-rose-600' : 'text-emerald-700'} tabular-nums">${isBorrowed ? '-' : '+'}${formatRsCompact(rep.amount)}</span>
-                      <span class="text-slate-500"> ${isBorrowed ? '←' : '→'} ${escapeHtml(dest ? dest.name : '?')}</span>
-                      <span class="text-slate-400"> · ${formatDateNice(rep.date)}</span>
+                  <div class="flex items-start justify-between gap-2 text-[11px] bg-slate-50 rounded-lg px-2.5 py-2">
+                    <div class="min-w-0 flex-1">
+                      <p class="font-semibold ${isBorrowed ? 'text-rose-600' : 'text-emerald-700'} tabular-nums">${isBorrowed ? '-' : '+'}${formatRsCompact(rep.amount)}</p>
+                      ${rep.note ? `<p class="text-[11px] text-slate-600 mt-0.5 whitespace-normal break-words leading-snug">${escapeHtml(rep.note)}</p>` : ''}
+                      <p class="text-[11px] text-slate-500 mt-0.5 break-words">${isBorrowed ? '←' : '→'} ${escapeHtml(dest ? dest.name : '?')}</p>
+                      <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(rep.date)}</p>
                     </div>
                     <div class="flex items-center gap-0.5 shrink-0">
                       <button data-action="edit-repayment" data-loan-id="${escapeHtml(loan.id)}" data-rep-id="${escapeHtml(rep.id)}" class="text-slate-500 hover:text-blue-600 p-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
@@ -1802,14 +1805,15 @@ function getFilteredTransactionItems() {
           return `
             <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm">
               <div class="flex items-start justify-between gap-2">
-                <div class="min-w-0">
+                <div class="min-w-0 flex-1">
                   <div class="flex items-center gap-2 flex-wrap">
-                    <h3 class="text-[15px] font-bold text-slate-900 truncate">${escapeHtml(loan.personName)}</h3>
+                    <h3 class="text-[15px] font-bold text-slate-900 break-words">${escapeHtml(loan.personName)}</h3>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}">${info.status} · ${info.statusSi}</span>
                   </div>
-                  <p class="text-[11px] text-slate-500 mt-0.5">${isBorrowed ? 'ගත් දිනය' : 'දුන් දිනය'}: ${formatDateNice(loan.dateLent)} · ${escapeHtml(srcAcc ? srcAcc.name : '?')}</p>
-                  ${loan.dueDate ? `<p class="text-[11px] mt-0.5 ${info.isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${isBorrowed ? 'ගෙවිය යුතු දිනය' : 'ආපසු දෙන දිනය'}: ${formatDateNice(loan.dueDate)} ${info.isOverdue ? '(ප්‍රමාදයි / Overdue)' : ''}</p>` : ''}
-                  ${loan.note ? `<p class="text-[11px] text-slate-600 mt-1 italic">"${escapeHtml(loan.note)}"</p>` : ''}
+                  ${loan.note ? `<p class="text-[12px] text-slate-600 mt-1.5 whitespace-normal break-words leading-relaxed">${escapeHtml(loan.note)}</p>` : ''}
+                  <p class="text-[11px] text-slate-500 mt-1 break-words">${escapeHtml(srcAcc ? srcAcc.name : '?')}</p>
+                  <p class="text-[10px] text-slate-400 mt-0.5">${isBorrowed ? 'ගත් දිනය' : 'දුන් දිනය'}: ${formatDateNice(loan.dateLent)}</p>
+                  ${loan.dueDate ? `<p class="text-[10px] mt-0.5 ${info.isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-400'}">${isBorrowed ? 'ගෙවිය යුතු දිනය' : 'ආපසු දෙන දිනය'}: ${formatDateNice(loan.dueDate)} ${info.isOverdue ? '(ප්‍රමාදයි / Overdue)' : ''}</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
                   <button data-action="edit-loan" data-id="${escapeHtml(loan.id)}" class="w-8 h-8 rounded-lg bg-slate-50 text-slate-600 flex items-center justify-center hover:bg-slate-100"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
