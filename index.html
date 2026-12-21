@@ -2095,7 +2095,8 @@ function getFilteredTransactionItems() {
                 <i data-lucide="upload" class="w-4 h-4"></i><span>Import JSON Backup (දත්ත Restore)</span>
                 <input id="import-json-input" type="file" accept=".json,application/json" class="hidden" />
               </label>
-              <button data-action="export-csv" class="w-full py-2.5 px-4 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>Export CSV (Excel / Google Sheets)</span></button>
+              <button data-action="export-csv" class="w-full py-2.5 px-4 rounded-xl bg-emerald-50 text-emerald-700 border border-emerald-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="file-spreadsheet" class="w-4 h-4"></i><span>Export Transactions CSV (ගනුදෙනු)</span></button>
+              <button data-action="export-loans-csv" class="w-full py-2.5 px-4 rounded-xl bg-amber-50 text-amber-800 border border-amber-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="file-text" class="w-4 h-4"></i><span>Export Loans CSV (දුන්/ගත්ත ණය වාර්තාව)</span></button>
               <button data-action="load-demo-data" class="w-full py-2.5 px-4 rounded-xl bg-amber-50 text-amber-700 border border-amber-200/80 text-[13px] font-semibold flex items-center justify-center gap-2"><i data-lucide="sparkles" class="w-4 h-4"></i><span>Load Demo Data (ආදර්ශ දත්ත)</span></button>
               <button data-action="reset-all" class="w-full py-2.5 px-4 rounded-xl bg-rose-50 text-rose-700 border border-rose-200/80 text-[13px] font-semibold flex items-center justify-center gap-2 mt-1"><i data-lucide="trash-2" class="w-4 h-4"></i><span>Reset All Data (සියලු දත්ත මකන්න)</span></button>
             </div>
@@ -3058,13 +3059,26 @@ function getFilteredTransactionItems() {
       }
 
       function exportJSON() {
-        downloadFile(`mudal-palakaya-backup-${todayISO()}.json`, JSON.stringify(state, null, 2), 'application/json');
-        showToast('JSON Backup බාගත කරන ලදී');
+        const safeSettings = {
+          loanReminders: Boolean(appSettings.loanReminders),
+          monthlyBudget: Number(appSettings.monthlyBudget) || 0,
+          privacyMode: Boolean(appSettings.privacyMode),
+          theme: appSettings.theme === 'dark' ? 'dark' : 'light'
+        };
+        const backupPayload = {
+          schemaVersion: 4,
+          app: 'mudal-palakaya',
+          exportedAt: new Date().toISOString(),
+          state,
+          appSettings: safeSettings
+        };
+        downloadFile(`mudal-palakaya-backup-${todayISO()}.json`, JSON.stringify(backupPayload, null, 2), 'application/json');
+        showToast('සම්පූර්ණ JSON Backup (v4) බාගත කරන ලදී');
       }
 
       function exportCSV() {
         const header = ['Date', 'Type', 'Category', 'Account', 'To Account', 'Amount (Rs.)', 'Note'];
-        const rows = state.transactions
+        const rows = [...state.transactions]
           .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
           .map(tx => {
             const cat = tx.type === 'transfer' ? 'Transfer' : (getCategoryById(tx.categoryId)?.name || '');
@@ -3074,7 +3088,48 @@ function getFilteredTransactionItems() {
             return [tx.date, tx.type, cat, acc, toAcc, (Number(tx.amount) || 0).toFixed(2), tx.note || ''].map(esc).join(',');
           });
         downloadFile(`transactions-${todayISO()}.csv`, '\uFEFF' + [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
-        showToast('CSV ගොනුව බාගත කරන ලදී');
+        showToast('ගනුදෙනු CSV ගොනුව බාගත කරන ලදී');
+      }
+
+      function exportLoansCSV() {
+        const header = ['Direction', 'Record Type', 'Person', 'Date', 'Due Date', 'Account', 'Amount (Rs.)', 'Status', 'Note'];
+        const esc = v => `"${String(v ?? '').replace(/"/g, '""')}"`;
+        const rows = [];
+        const sortedLoans = [...state.loans].sort((a, b) => (b.dateLent || '').localeCompare(a.dateLent || ''));
+        for (const loan of sortedLoans) {
+          const info = computeLoanInfo(loan);
+          const dirLabel = info.direction === 'borrowed' ? 'Borrowed (ගත්ත ණය)' : 'Lent (දුන් ණය)';
+          const accName = getAccountById(loan.sourceAccountId)?.name || '';
+          rows.push([
+            dirLabel,
+            'Loan Principal',
+            loan.personName || '',
+            loan.dateLent || '',
+            loan.dueDate || '',
+            accName,
+            (Number(loan.amount) || 0).toFixed(2),
+            info.status,
+            loan.note || ''
+          ].map(esc).join(','));
+          if (Array.isArray(loan.repayments)) {
+            for (const rep of loan.repayments) {
+              const repAcc = getAccountById(rep.destinationAccountId)?.name || '';
+              rows.push([
+                dirLabel,
+                info.direction === 'borrowed' ? 'Paid Back' : 'Repayment Received',
+                loan.personName || '',
+                rep.date || '',
+                '',
+                repAcc,
+                (Number(rep.amount) || 0).toFixed(2),
+                info.status,
+                rep.note || ''
+              ].map(esc).join(','));
+            }
+          }
+        }
+        downloadFile(`loans-${todayISO()}.csv`, '\uFEFF' + [header.join(','), ...rows].join('\n'), 'text/csv;charset=utf-8;');
+        showToast('ණය වාර්තාව (Loans CSV) බාගත කරන ලදී');
       }
 
       function importJSONFile(file) {
@@ -3083,22 +3138,38 @@ function getFilteredTransactionItems() {
         reader.onload = () => {
           try {
             const parsed = JSON.parse(String(reader.result));
-            if (!Array.isArray(parsed.accounts) || !Array.isArray(parsed.transactions) || !Array.isArray(parsed.loans)) {
+            const rawState = (parsed && parsed.state && typeof parsed.state === 'object') ? parsed.state : parsed;
+            const rawSettings = (parsed && parsed.appSettings && typeof parsed.appSettings === 'object') ? parsed.appSettings : null;
+
+            if (!rawState || !Array.isArray(rawState.accounts) || !Array.isArray(rawState.transactions) || !Array.isArray(rawState.loans)) {
               showToast('වැරදි Backup ගොනුවකි (Invalid JSON)', 'error'); return;
             }
             openConfirm({
               title: 'Backup දත්ත Restore කරන්නද?',
-              message: `ගිණුම් ${parsed.accounts.length}, ගනුදෙනු ${parsed.transactions.length}, ණය ${parsed.loans.length} හමුවිය. දැනට ඇති දත්ත වෙනුවට මේවා ඇතුළත් වේ.`,
+              message: `ගිණුම් ${rawState.accounts.length}, ගනුදෙනු ${rawState.transactions.length}, ණය ${rawState.loans.length} හමුවිය${rawSettings ? ' (සැකසුම් ඇතුළත්ව)' : ''}. දැනට ඇති දත්ත වෙනුවට මේවා ඇතුළත් වේ.`,
               okText: 'Restore කරන්න',
               danger: false,
               onConfirm: () => {
+                const normalizedLoans = rawState.loans.map(l => ({
+                  ...l,
+                  direction: l && l.direction === 'borrowed' ? 'borrowed' : 'lent',
+                  repayments: Array.isArray(l && l.repayments) ? l.repayments : []
+                }));
                 state = {
-                  accounts: parsed.accounts,
-                  categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : getDefaultState().categories,
-                  transactions: parsed.transactions,
-                  loans: parsed.loans,
-                  goals: Array.isArray(parsed.goals) ? parsed.goals : []
+                  accounts: rawState.accounts,
+                  categories: Array.isArray(rawState.categories) && rawState.categories.length ? rawState.categories : getDefaultState().categories,
+                  transactions: rawState.transactions,
+                  loans: normalizedLoans,
+                  goals: Array.isArray(rawState.goals) ? rawState.goals : []
                 };
+                if (rawSettings) {
+                  if (typeof rawSettings.loanReminders === 'boolean') appSettings.loanReminders = rawSettings.loanReminders;
+                  if (typeof rawSettings.monthlyBudget === 'number' && Number.isFinite(rawSettings.monthlyBudget)) appSettings.monthlyBudget = Math.max(0, rawSettings.monthlyBudget);
+                  if (typeof rawSettings.privacyMode === 'boolean') appSettings.privacyMode = rawSettings.privacyMode;
+                  if (rawSettings.theme === 'dark' || rawSettings.theme === 'light') appSettings.theme = rawSettings.theme;
+                  saveSettings(appSettings);
+                  applyTheme();
+                }
                 saveState(); render(); showToast('දත්ත සාර්ථකව Restore කරන ලදී!');
               }
             });
@@ -3262,6 +3333,7 @@ function getFilteredTransactionItems() {
             else if (action === 'request-storage') requestStoragePersistence();
             else if (action === 'export-json') exportJSON();
             else if (action === 'export-csv') exportCSV();
+            else if (action === 'export-loans-csv') exportLoansCSV();
             else if (action === 'load-demo-data') loadDemoData();
             else if (action === 'reset-all') resetAllData();
           });
