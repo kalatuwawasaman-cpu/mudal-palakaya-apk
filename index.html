@@ -519,6 +519,7 @@
       let showLoanMovesInTx = false;
       let pinMigrationPromise = null;
       let loanSubTab = 'pending';
+      let loanDirectionTab = 'lent';
       
       function currentMonthISO() {
         const d = new Date();
@@ -718,10 +719,15 @@
       function getCategoryById(id) { return state.categories.find(c => c.id === id) || null; }
 
       // ===== Core Auto-Updating Financial Logic =====
+      function getLoanDirection(loan) {
+        return loan && loan.direction === 'borrowed' ? 'borrowed' : 'lent';
+      }
+
       function computeAccountStats(accountId) {
         const acc = getAccountById(accountId);
         const opening = acc ? (Number(acc.openingBalance) || 0) : 0;
-        let income = 0, expense = 0, transferIn = 0, transferOut = 0, loansLent = 0, loanRepaymentsIn = 0;
+        let income = 0, expense = 0, transferIn = 0, transferOut = 0;
+        let loansLent = 0, loanRepaymentsIn = 0, loansBorrowed = 0, loanRepaymentsOut = 0;
 
         for (const tx of state.transactions) {
           const amt = Number(tx.amount) || 0;
@@ -734,19 +740,30 @@
         }
 
         for (const loan of state.loans) {
-          if (loan.sourceAccountId === accountId) loansLent += (Number(loan.amount) || 0);
-          if (Array.isArray(loan.repayments)) {
-            for (const rep of loan.repayments) {
-              if (rep.destinationAccountId === accountId) loanRepaymentsIn += (Number(rep.amount) || 0);
+          const dir = getLoanDirection(loan);
+          const loanAmt = Number(loan.amount) || 0;
+          if (dir === 'lent') {
+            if (loan.sourceAccountId === accountId) loansLent += loanAmt;
+            if (Array.isArray(loan.repayments)) {
+              for (const rep of loan.repayments) {
+                if (rep.destinationAccountId === accountId) loanRepaymentsIn += (Number(rep.amount) || 0);
+              }
+            }
+          } else {
+            if (loan.sourceAccountId === accountId) loansBorrowed += loanAmt;
+            if (Array.isArray(loan.repayments)) {
+              for (const rep of loan.repayments) {
+                if (rep.destinationAccountId === accountId) loanRepaymentsOut += (Number(rep.amount) || 0);
+              }
             }
           }
         }
 
-        const currentBalance = opening + income - expense + transferIn - transferOut - loansLent + loanRepaymentsIn;
-        return { opening, income, expense, transferIn, transferOut, loansLent, loanRepaymentsIn, currentBalance };
+        const currentBalance = opening + income - expense + transferIn - transferOut - loansLent + loanRepaymentsIn + loansBorrowed - loanRepaymentsOut;
+        return { opening, income, expense, transferIn, transferOut, loansLent, loanRepaymentsIn, loansBorrowed, loanRepaymentsOut, currentBalance };
       }
 
-function getTotalCashAndBankBalance() {
+      function getTotalCashAndBankBalance() {
         return state.accounts.reduce((sum, acc) => sum + computeAccountStats(acc.id).currentBalance, 0);
       }
 
@@ -765,10 +782,20 @@ function getTotalCashAndBankBalance() {
         return bal;
       }
 
-      function computeProjectedBalanceForLoan(accountId, newAmount, existingLoan = null) {
+      function computeProjectedBalanceForLoan(accountId, newAmount, direction = 'lent', existingLoan = null) {
         let bal = computeAccountStats(accountId).currentBalance;
         if (existingLoan && existingLoan.sourceAccountId === accountId) {
-          bal += (Number(existingLoan.amount) || 0);
+          const oldDir = getLoanDirection(existingLoan);
+          const oldAmt = Number(existingLoan.amount) || 0;
+          bal += oldDir === 'lent' ? oldAmt : -oldAmt;
+        }
+        return direction === 'lent' ? (bal - (Number(newAmount) || 0)) : (bal + (Number(newAmount) || 0));
+      }
+
+      function computeProjectedBalanceForBorrowedRepayment(accountId, newAmount, existingRep = null) {
+        let bal = computeAccountStats(accountId).currentBalance;
+        if (existingRep && existingRep.destinationAccountId === accountId) {
+          bal += (Number(existingRep.amount) || 0);
         }
         return bal - (Number(newAmount) || 0);
       }
@@ -791,26 +818,38 @@ function getTotalCashAndBankBalance() {
       }
 
       function computeLoanInfo(loan) {
+        const dir = getLoanDirection(loan);
         const total = Number(loan.amount) || 0;
         const repaid = (Array.isArray(loan.repayments) ? loan.repayments : [])
           .reduce((s, r) => s + (Number(r.amount) || 0), 0);
         const remaining = Math.max(0, total - repaid);
-        let status = 'Pending', statusSi = 'ලැබෙන්න තියෙන';
-        if (remaining <= 0.001) { status = 'Settled'; statusSi = 'ලැබී ඇත'; }
-        else if (repaid > 0) { status = 'Partial'; statusSi = 'කොටසක් ලැබී ඇත'; }
+        let status = 'Pending';
+        let statusSi = dir === 'borrowed' ? 'ගෙවන්න තියෙන' : 'ලැබෙන්න තියෙන';
+        if (remaining <= 0.001) {
+          status = 'Settled';
+          statusSi = dir === 'borrowed' ? 'ගෙවා ඇත' : 'ලැබී ඇත';
+        } else if (repaid > 0) {
+          status = 'Partial';
+          statusSi = dir === 'borrowed' ? 'කොටසක් ගෙවා ඇත' : 'කොටසක් ලැබී ඇත';
+        }
         const pct = total > 0 ? Math.min(100, Math.round((repaid / total) * 100)) : 0;
         const isOverdue = status !== 'Settled' && loan.dueDate && loan.dueDate < todayISO();
-        return { total, repaid, remaining, status, statusSi, pct, isOverdue };
+        return { direction: dir, total, repaid, remaining, status, statusSi, pct, isOverdue };
       }
 
-      function getTotalPendingLoans() {
-        return state.loans.reduce((sum, l) => sum + computeLoanInfo(l).remaining, 0);
+      function getTotalPendingLoans(direction = 'lent') {
+        return state.loans
+          .filter(l => getLoanDirection(l) === direction)
+          .reduce((sum, l) => sum + computeLoanInfo(l).remaining, 0);
       }
 
-      function getActivePendingLoanCount() {
-        return state.loans.filter(l => computeLoanInfo(l).status !== 'Settled').length;
+      function getActivePendingLoanCount(direction = null) {
+        return state.loans.filter(l => {
+          if (direction && getLoanDirection(l) !== direction) return false;
+          return computeLoanInfo(l).status !== 'Settled';
+        }).length;
       }
-
+      
       function isInPeriod(dateStr, period, monthOverride = null) {
         if (period === 'all') return true;
         if (!dateStr) return false;
@@ -957,9 +996,15 @@ function getTotalCashAndBankBalance() {
         const dueList = getDueSoonOrOverdueLoans();
         if (dueList.length === 0) return;
         const overdueCount = dueList.filter(x => x.loan.dueDate < today).length;
+        const lentDue = dueList.filter(x => x.info.direction === 'lent').length;
+        const borrowedDue = dueList.filter(x => x.info.direction === 'borrowed').length;
+        const parts = [];
+        if (lentDue > 0) parts.push(`ලැබිය යුතු ණය ${lentDue}`);
+        if (borrowedDue > 0) parts.push(`ගෙවිය යුතු ණය ${borrowedDue}`);
         const msg = overdueCount > 0
-          ? `ප්‍රමාද වූ ණය ${overdueCount} ක් ඇතුළුව ණය ${dueList.length} ක් ආපසු ලැබිය යුතුයි.`
-          : `ඉදිරි දින 3 ඇතුළත ලැබිය යුතු ණය ${dueList.length} ක් තිබේ.`;
+          ? `ප්‍රමාද වූ ණය ${overdueCount} ක් ඇතුළුව (${parts.join(', ')}) තිබේ.`
+          : `ඉදිරි දින 3 ඇතුළත ${parts.join(' සහ ')} ක් තිබේ.`;
+        
         if (getNotificationStatus() === 'granted') {
           const sent = await sendAppNotification('මුදල් පාලකය - ණය මතක් කිරීම', msg, 'loan-due-daily');
           if (sent) {
@@ -1184,8 +1229,10 @@ const settingsBtn = document.getElementById('settings-toggle-btn');
       
       function renderHome() {
         const totalBalance = getTotalCashAndBankBalance();
-        const pendingLoans = getTotalPendingLoans();
-        const pendingCount = getActivePendingLoanCount();
+        const pendingLoans = getTotalPendingLoans('lent');
+        const pendingCount = getActivePendingLoanCount('lent');
+        const pendingBorrowed = getTotalPendingLoans('borrowed');
+        const pendingBorrowedCount = getActivePendingLoanCount('borrowed');
         const monthFlow = computeCashflow('month');
         const recentTx = [...state.transactions]
           .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || 0) - (a.createdAt || 0))
@@ -1296,12 +1343,19 @@ const settingsBtn = document.getElementById('settings-toggle-btn');
             <div class="relative z-10">
               <p class="text-[12px] text-blue-100 font-medium">මුළු මුදල් ශේෂය (Total Cash &amp; Bank Balance)</p>
               <h2 class="text-[30px] font-extrabold tracking-tight mt-1 tabular-nums leading-tight">${formatRs(totalBalance)}</h2>
-              <div class="mt-4 flex items-center justify-between gap-2 flex-wrap">
-                <button data-action="goto-loans" class="inline-flex items-center gap-1.5 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors">
+            <div class="mt-4 flex items-center gap-2 flex-wrap">
+                <button data-action="goto-loans" data-direction="lent" class="inline-flex items-center gap-1.5 bg-amber-400/20 hover:bg-amber-400/30 border border-amber-300/40 text-amber-100 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors">
                   <i data-lucide="hand-coins" class="w-3.5 h-3.5 text-amber-300"></i>
-                  <span>ලැබෙන්න තියෙන ණය: <strong class="text-white tabular-nums">${formatRsCompact(pendingLoans)}</strong></span>
+                  <span>ලැබෙන්න ණය: <strong class="text-white tabular-nums">${formatRsCompact(pendingLoans)}</strong></span>
                   ${pendingCount > 0 ? `<span class="bg-amber-400 text-amber-950 rounded-full px-1.5 text-[10px] font-bold">${pendingCount}</span>` : ''}
                 </button>
+                ${pendingBorrowedCount > 0 ? `
+                  <button data-action="goto-loans" data-direction="borrowed" class="inline-flex items-center gap-1.5 bg-rose-400/25 hover:bg-rose-400/35 border border-rose-300/40 text-rose-100 rounded-full px-3 py-1.5 text-[11px] font-semibold transition-colors">
+                    <i data-lucide="arrow-down-circle" class="w-3.5 h-3.5 text-rose-200"></i>
+                    <span>ගෙවන්න ණය: <strong class="text-white tabular-nums">${formatRsCompact(pendingBorrowed)}</strong></span>
+                    <span class="bg-rose-400 text-rose-950 rounded-full px-1.5 text-[10px] font-bold">${pendingBorrowedCount}</span>
+                  </button>
+                ` : ''}
               </div>
             </div>
           </section>
@@ -1507,35 +1561,38 @@ function getFilteredTransactionItems() {
         }
         return filtered.map(item => {
           if (item.kind === 'tx') return renderTransactionRow(item.data);
-          if (item.kind === 'loan_out') {
+        if (item.kind === 'loan_out') {
+            const isBorrowed = getLoanDirection(item.data) === 'borrowed';
             const acc = getAccountById(item.data.sourceAccountId);
             return `
-              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/50 rounded-2xl p-3.5 border border-amber-200/70 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0"><i data-lucide="hand-coins" class="w-5 h-5"></i></div>
+              <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer ${isBorrowed ? 'bg-rose-50/60 border-rose-200/80' : 'bg-amber-50/50 border-amber-200/70'} rounded-2xl p-3.5 border flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-700'} flex items-center justify-center shrink-0"><i data-lucide="${isBorrowed ? 'arrow-down-circle' : 'hand-coins'}" class="w-5 h-5"></i></div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-[13px] font-bold text-slate-800 truncate">ණය දුන්නා: ${escapeHtml(item.data.personName)}</p>
-                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(acc ? acc.name : '?')} · නොගණන් ගත් වියදම්</p>
+                  <p class="text-[13px] font-bold text-slate-800 truncate">${isBorrowed ? 'ණය ගත්තා' : 'ණය දුන්නා'}: ${escapeHtml(item.data.personName)}</p>
+                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
                   <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
                 </div>
                 <div class="text-right shrink-0">
-                  <p class="text-[13px] font-bold tabular-nums text-amber-700">-${formatRsCompact(item.data.amount)}</p>
-                  <span class="inline-block mt-0.5 text-[9px] font-semibold bg-amber-100 text-amber-800 px-1.5 py-0.5 rounded">Loan</span>
+                  <p class="text-[13px] font-bold tabular-nums ${isBorrowed ? 'text-emerald-700' : 'text-amber-700'}">${isBorrowed ? '+' : '-'}${formatRsCompact(item.data.amount)}</p>
+                  <span class="inline-block mt-0.5 text-[9px] font-semibold ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-amber-100 text-amber-800'} px-1.5 py-0.5 rounded">${isBorrowed ? 'Borrowed' : 'Lent'}</span>
                 </div>
               </div>
             `;
           } else {
+            const parentLoan = state.loans.find(l => Array.isArray(l.repayments) && l.repayments.some(r => r.id === item.data.id));
+            const isBorrowed = getLoanDirection(parentLoan) === 'borrowed';
             const acc = getAccountById(item.data.destinationAccountId);
             return `
               <div data-action="goto-tab" data-tab="loans" class="card-tap cursor-pointer bg-amber-50/40 rounded-2xl p-3.5 border border-amber-200/60 flex items-center gap-3">
-                <div class="w-10 h-10 rounded-xl bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0"><i data-lucide="undo-2" class="w-5 h-5"></i></div>
+                <div class="w-10 h-10 rounded-xl ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-700'} flex items-center justify-center shrink-0"><i data-lucide="undo-2" class="w-5 h-5"></i></div>
                 <div class="flex-1 min-w-0">
-                  <p class="text-[13px] font-bold text-slate-800 truncate">ණය ආපසු: ${escapeHtml(item.personName)}</p>
-                  <p class="text-[11px] text-slate-500 truncate mt-0.5">→ ${escapeHtml(acc ? acc.name : '?')} · නොගණන් ගත් ලැබීම්</p>
+                  <p class="text-[13px] font-bold text-slate-800 truncate">${isBorrowed ? 'ණය ගෙව්වා' : 'ණය ආපසු'}: ${escapeHtml(item.personName)}</p>
+                  <p class="text-[11px] text-slate-500 truncate mt-0.5">${isBorrowed ? '←' : '→'} ${escapeHtml(acc ? acc.name : '?')} · සාරාංශයට ඇතුළත් නොවේ</p>
                   <p class="text-[10px] text-slate-400 mt-0.5">${formatDateNice(item.date)}</p>
                 </div>
                 <div class="text-right shrink-0">
-                  <p class="text-[13px] font-bold tabular-nums text-emerald-700">+${formatRsCompact(item.data.amount)}</p>
-                  <span class="inline-block mt-0.5 text-[9px] font-semibold bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded">Repaid</span>
+                  <p class="text-[13px] font-bold tabular-nums ${isBorrowed ? 'text-rose-600' : 'text-emerald-700'}">${isBorrowed ? '-' : '+'}${formatRsCompact(item.data.amount)}</p>
+                  <span class="inline-block mt-0.5 text-[9px] font-semibold ${isBorrowed ? 'bg-rose-100 text-rose-700' : 'bg-emerald-100 text-emerald-800'} px-1.5 py-0.5 rounded">${isBorrowed ? 'Paid Back' : 'Repaid'}</span>
                 </div>
               </div>
             `;
@@ -1686,8 +1743,16 @@ function getFilteredTransactionItems() {
       }
 
       function renderLoans() {
-        const totalPending = getTotalPendingLoans();
-        const enriched = state.loans.map(l => ({ loan: l, info: computeLoanInfo(l) }));
+        const isBorrowedTab = loanDirectionTab === 'borrowed';
+        const lentPendingTotal = getTotalPendingLoans('lent');
+        const borrowedPendingTotal = getTotalPendingLoans('borrowed');
+        const totalPending = isBorrowedTab ? borrowedPendingTotal : lentPendingTotal;
+        const lentPendingCount = getActivePendingLoanCount('lent');
+        const borrowedPendingCount = getActivePendingLoanCount('borrowed');
+
+        const enriched = state.loans
+          .filter(l => getLoanDirection(l) === loanDirectionTab)
+          .map(l => ({ loan: l, info: computeLoanInfo(l) }));
         const pendingItems = enriched.filter(x => x.info.status !== 'Settled')
           .sort((a, b) => (a.loan.dueDate || '9999-12-31').localeCompare(b.loan.dueDate || '9999-12-31'));
         const settledItems = enriched.filter(x => x.info.status === 'Settled')
@@ -1697,27 +1762,32 @@ function getFilteredTransactionItems() {
 
         const cardsHtml = activeList.length === 0 ? `
           <div class="bg-white rounded-2xl p-8 border border-slate-200/80 text-center">
-            <div class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mx-auto mb-3"><i data-lucide="hand-coins" class="w-6 h-6"></i></div>
-            <p class="text-[14px] font-bold text-slate-800">${loanSubTab === 'pending' ? 'ලැබෙන්න තියෙන ණය නැත' : 'සම්පූර්ණයෙන් ලැබුණු ණය නැත'}</p>
-            <p class="text-[12px] text-slate-500 mt-1">යමෙකුට ණයට මුදල් දුන් විට ඉහළ බොත්තමෙන් සටහන් කරන්න.</p>
+            <div class="w-12 h-12 rounded-2xl ${isBorrowedTab ? 'bg-rose-50 text-rose-600' : 'bg-amber-50 text-amber-600'} flex items-center justify-center mx-auto mb-3"><i data-lucide="${isBorrowedTab ? 'arrow-down-circle' : 'hand-coins'}" class="w-6 h-6"></i></div>
+            <p class="text-[14px] font-bold text-slate-800">${
+              isBorrowedTab
+                ? (loanSubTab === 'pending' ? 'ගෙවන්න තියෙන ණය නැත' : 'සම්පූර්ණයෙන් ගෙවූ ණය නැත')
+                : (loanSubTab === 'pending' ? 'ලැබෙන්න තියෙන ණය නැත' : 'සම්පූර්ණයෙන් ලැබුණු ණය නැත')
+            }</p>
+            <p class="text-[12px] text-slate-500 mt-1">${isBorrowedTab ? 'ඔබ යමෙකුගෙන් ණයට මුදල් ගත් විට ඉහළ බොත්තමෙන් සටහන් කරන්න.' : 'යමෙකුට ණයට මුදල් දුන් විට ඉහළ බොත්තමෙන් සටහන් කරන්න.'}</p>
           </div>
         ` : activeList.map(({ loan, info }) => {
+          const isBorrowed = info.direction === 'borrowed';
           const srcAcc = getAccountById(loan.sourceAccountId);
           const badgeClass = info.status === 'Settled'
             ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-            : (info.status === 'Partial' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200');
-          const barColor = info.status === 'Settled' ? 'bg-emerald-500' : (info.status === 'Partial' ? 'bg-blue-500' : 'bg-amber-400');
+            : (info.status === 'Partial' ? 'bg-blue-50 text-blue-700 border-blue-200' : (isBorrowed ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-amber-50 text-amber-700 border-amber-200'));
+          const barColor = info.status === 'Settled' ? 'bg-emerald-500' : (info.status === 'Partial' ? 'bg-blue-500' : (isBorrowed ? 'bg-rose-500' : 'bg-amber-400'));
 
           const repList = Array.isArray(loan.repayments) && loan.repayments.length > 0 ? `
             <div class="mt-3 pt-2.5 border-t border-slate-100 space-y-1.5">
-              <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">ආපසු ලැබීම් (${loan.repayments.length})</p>
+              <p class="text-[10px] font-bold uppercase tracking-wide text-slate-400">${isBorrowed ? 'ආපසු ගෙවීම්' : 'ආපසු ලැබීම්'} (${loan.repayments.length})</p>
               ${loan.repayments.map(rep => {
                 const dest = getAccountById(rep.destinationAccountId);
                 return `
                   <div class="flex items-center justify-between text-[11px] bg-slate-50 rounded-lg px-2.5 py-1.5">
                     <div class="min-w-0 truncate">
-                      <span class="font-semibold text-emerald-700 tabular-nums">+${formatRsCompact(rep.amount)}</span>
-                      <span class="text-slate-500"> → ${escapeHtml(dest ? dest.name : '?')}</span>
+                      <span class="font-semibold ${isBorrowed ? 'text-rose-600' : 'text-emerald-700'} tabular-nums">${isBorrowed ? '-' : '+'}${formatRsCompact(rep.amount)}</span>
+                      <span class="text-slate-500"> ${isBorrowed ? '←' : '→'} ${escapeHtml(dest ? dest.name : '?')}</span>
                       <span class="text-slate-400"> · ${formatDateNice(rep.date)}</span>
                     </div>
                     <div class="flex items-center gap-0.5 shrink-0">
@@ -1738,8 +1808,8 @@ function getFilteredTransactionItems() {
                     <h3 class="text-[15px] font-bold text-slate-900 truncate">${escapeHtml(loan.personName)}</h3>
                     <span class="px-2 py-0.5 rounded-full text-[10px] font-bold border ${badgeClass}">${info.status} · ${info.statusSi}</span>
                   </div>
-                  <p class="text-[11px] text-slate-500 mt-0.5">දුන් දිනය: ${formatDateNice(loan.dateLent)} · ${escapeHtml(srcAcc ? srcAcc.name : '?')}</p>
-                  ${loan.dueDate ? `<p class="text-[11px] mt-0.5 ${info.isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-500'}">ආපසු දෙන දිනය: ${formatDateNice(loan.dueDate)} ${info.isOverdue ? '(ප්‍රමාදයි / Overdue)' : ''}</p>` : ''}
+                  <p class="text-[11px] text-slate-500 mt-0.5">${isBorrowed ? 'ගත් දිනය' : 'දුන් දිනය'}: ${formatDateNice(loan.dateLent)} · ${escapeHtml(srcAcc ? srcAcc.name : '?')}</p>
+                  ${loan.dueDate ? `<p class="text-[11px] mt-0.5 ${info.isOverdue ? 'text-rose-600 font-semibold' : 'text-slate-500'}">${isBorrowed ? 'ගෙවිය යුතු දිනය' : 'ආපසු දෙන දිනය'}: ${formatDateNice(loan.dueDate)} ${info.isOverdue ? '(ප්‍රමාදයි / Overdue)' : ''}</p>` : ''}
                   ${loan.note ? `<p class="text-[11px] text-slate-600 mt-1 italic">"${escapeHtml(loan.note)}"</p>` : ''}
                 </div>
                 <div class="flex items-center gap-1 shrink-0">
@@ -1749,15 +1819,22 @@ function getFilteredTransactionItems() {
               </div>
 
               <div class="grid grid-cols-3 gap-2 mt-3 bg-slate-50 rounded-xl p-2.5 text-center">
-                <div><p class="text-[10px] text-slate-500">දුන් ගාණ</p><p class="text-[12px] font-bold text-slate-800 tabular-nums">${formatRsCompact(info.total)}</p></div>
-                <div><p class="text-[10px] text-slate-500">ලැබුණු</p><p class="text-[12px] font-bold text-emerald-600 tabular-nums">${formatRsCompact(info.repaid)}</p></div>
-                <div><p class="text-[10px] text-slate-500">ඉතිරි</p><p class="text-[12px] font-bold tabular-nums ${info.remaining > 0 ? 'text-amber-600' : 'text-emerald-600'}">${formatRsCompact(info.remaining)}</p></div>
+                <div><p class="text-[10px] text-slate-500">${isBorrowed ? 'ගත් ගාණ' : 'දුන් ගාණ'}</p><p class="text-[12px] font-bold text-slate-800 tabular-nums">${formatRsCompact(info.total)}</p></div>
+                <div><p class="text-[10px] text-slate-500">${isBorrowed ? 'ගෙවූ' : 'ලැබුණු'}</p><p class="text-[12px] font-bold text-emerald-600 tabular-nums">${formatRsCompact(info.repaid)}</p></div>
+                <div><p class="text-[10px] text-slate-500">ඉතිරි</p><p class="text-[12px] font-bold tabular-nums ${info.remaining > 0 ? (isBorrowed ? 'text-rose-600' : 'text-amber-600') : 'text-emerald-600'}">${formatRsCompact(info.remaining)}</p></div>
               </div>
 
               <div class="mt-2.5"><div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full ${barColor} rounded-full transition-all" style="width: ${info.pct}%"></div></div></div>
               ${repList}
 
-              ${info.status !== 'Settled' ? `
+              ${info.status !== 'Settled' ? (isBorrowed ? `
+                <div class="mt-3">
+                  <button data-action="open-repayment" data-id="${escapeHtml(loan.id)}" class="w-full py-2.5 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-sm">
+                    <i data-lucide="plus-circle" class="w-4 h-4"></i>
+                    <span>ආපසු ගෙවීමක් (Pay Back)</span>
+                  </button>
+                </div>
+              ` : `
                 <div class="grid grid-cols-5 gap-2 mt-3">
                   <button data-action="open-repayment" data-id="${escapeHtml(loan.id)}" class="col-span-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-600 text-white text-[12px] font-bold flex items-center justify-center gap-1.5 shadow-sm">
                     <i data-lucide="plus-circle" class="w-4 h-4"></i>
@@ -1767,7 +1844,7 @@ function getFilteredTransactionItems() {
                     <i data-lucide="message-circle" class="w-4 h-4"></i>
                   </button>
                 </div>
-              ` : ''}
+              `) : ''}
             </div>
           `;
         }).join('');
@@ -1776,23 +1853,30 @@ function getFilteredTransactionItems() {
           <div class="flex items-center justify-between mb-3">
             <div>
               <h2 class="text-lg font-extrabold text-slate-900">ණය (Loans / IOU)</h2>
-              <p class="text-[11px] text-slate-500">ණය දුන් සහ ආපසු ලැබුණු මුදල්</p>
+              <p class="text-[11px] text-slate-500">දුන් ණය සහ ගත්ත ණය කළමනාකරණය</p>
             </div>
-            <button data-action="open-add-loan" class="px-3.5 py-2 rounded-xl bg-amber-500 text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-sm">
-              <i data-lucide="plus" class="w-4 h-4"></i><span>ණය දීමක්</span>
+            <button data-action="open-add-loan" data-direction="${loanDirectionTab}" class="px-3.5 py-2 rounded-xl ${isBorrowedTab ? 'bg-rose-600' : 'bg-amber-500'} text-white text-[12px] font-semibold flex items-center gap-1.5 shadow-sm">
+              <i data-lucide="plus" class="w-4 h-4"></i><span>${isBorrowedTab ? 'ණය ගැනීමක්' : 'ණය දීමක්'}</span>
             </button>
           </div>
-          <div class="bg-gradient-to-br from-amber-500 to-amber-600 rounded-2xl p-4 text-white mb-4 shadow-md shadow-amber-500/20">
-            <p class="text-[11px] font-medium text-amber-50">ලැබෙන්න තියෙන මුළු ගාණ (Total Pending to Receive)</p>
+
+          <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-3">
+            <button data-action="set-loan-direction" data-direction="lent" class="py-2 rounded-lg text-[12px] font-bold transition-all ${!isBorrowedTab ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-600'}">දුන් ණය (Lent) · ${lentPendingCount}</button>
+            <button data-action="set-loan-direction" data-direction="borrowed" class="py-2 rounded-lg text-[12px] font-bold transition-all ${isBorrowedTab ? 'bg-white text-rose-600 shadow-sm' : 'text-slate-600'}">ගත්ත ණය (Borrowed) · ${borrowedPendingCount}</button>
+          </div>
+
+          <div class="bg-gradient-to-br ${isBorrowedTab ? 'from-rose-600 to-rose-700 shadow-rose-500/20' : 'from-amber-500 to-amber-600 shadow-amber-500/20'} rounded-2xl p-4 text-white mb-4 shadow-md">
+            <p class="text-[11px] font-medium ${isBorrowedTab ? 'text-rose-100' : 'text-amber-50'}">${isBorrowedTab ? 'ගෙවන්න තියෙන මුළු ගාණ (Total Pending to Pay)' : 'ලැබෙන්න තියෙන මුළු ගාණ (Total Pending to Receive)'}</p>
             <div class="flex items-end justify-between mt-1">
               <p class="text-[26px] font-extrabold tabular-nums leading-tight">${formatRs(totalPending)}</p>
               <span class="bg-white/20 px-2.5 py-1 rounded-full text-[11px] font-semibold">${pendingItems.length} Pending</span>
             </div>
-            <p class="text-[10px] text-amber-100 mt-2">මෙම මුදල් වියදම් ලෙස සාරාංශයේ ගණන් නොගනී.</p>
+            <p class="text-[10px] ${isBorrowedTab ? 'text-rose-100' : 'text-amber-100'} mt-2">මෙම මුදල් ලැබීම්/වියදම් ලෙස සාරාංශයේ ගණන් නොගනී.</p>
           </div>
+
           <div class="grid grid-cols-2 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-4">
-            <button data-action="set-loan-tab" data-tab="pending" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Pending (ලැබෙන්න තියෙන) · ${pendingItems.length}</button>
-            <button data-action="set-loan-tab" data-tab="settled" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'settled' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Settled (ලැබුණු) · ${settledItems.length}</button>
+            <button data-action="set-loan-tab" data-tab="pending" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'pending' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Pending (${isBorrowedTab ? 'ගෙවන්න තියෙන' : 'ලැබෙන්න තියෙන'}) · ${pendingItems.length}</button>
+            <button data-action="set-loan-tab" data-tab="settled" class="py-2 rounded-lg text-[12px] font-bold transition-all ${loanSubTab === 'settled' ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-600'}">Settled (${isBorrowedTab ? 'ගෙවූ' : 'ලැබුණු'}) · ${settledItems.length}</button>
           </div>
           <div class="space-y-3">${cardsHtml}</div>
         `;
@@ -2197,16 +2281,21 @@ function getFilteredTransactionItems() {
               <div class="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center"><i data-lucide="repeat" class="w-5 h-5"></i></div>
               <span>මාරු කිරීම (Transfer)</span>
             </button>
-            <button data-chooser="loan" class="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex flex-col items-center gap-2 text-amber-800 font-bold text-[13px]">
+            <button data-chooser="loan_lent" class="p-4 rounded-2xl bg-amber-50 border border-amber-200/80 flex flex-col items-center gap-2 text-amber-800 font-bold text-[13px]">
               <div class="w-11 h-11 rounded-xl bg-amber-500 text-white flex items-center justify-center"><i data-lucide="hand-coins" class="w-5 h-5"></i></div>
               <span>ණය දීම (Lend)</span>
+            </button>
+            <button data-chooser="loan_borrowed" class="col-span-2 p-3.5 rounded-2xl bg-rose-50/70 border border-rose-200/80 flex items-center justify-center gap-2.5 text-rose-700 font-bold text-[13px]">
+              <div class="w-9 h-9 rounded-xl bg-rose-600 text-white flex items-center justify-center"><i data-lucide="arrow-down-circle" class="w-4 h-4"></i></div>
+              <span>ණය ගැනීම (Borrow Money)</span>
             </button>
           </div>
         `);
         document.querySelectorAll('[data-chooser]').forEach(btn => {
           btn.addEventListener('click', () => {
             const c = btn.dataset.chooser;
-            if (c === 'loan') openLoanForm();
+            if (c === 'loan_lent') openLoanForm(null, 'lent');
+            else if (c === 'loan_borrowed') openLoanForm(null, 'borrowed');
             else openTransactionForm(c);
           });
         });
@@ -2378,10 +2467,13 @@ function getFilteredTransactionItems() {
         });
       }
 
-      function openLoanForm(existingLoan = null) {
+      function openLoanForm(existingLoan = null, defaultDirection = 'lent') {
         if (state.accounts.length === 0) { showToast('පළමුව ගිණුමක් එක් කරන්න', 'warn'); openAccountForm(); return; }
         const isEdit = Boolean(existingLoan);
+        const dir = isEdit ? getLoanDirection(existingLoan) : (defaultDirection === 'borrowed' ? 'borrowed' : 'lent');
+        const isBorrowed = dir === 'borrowed';
         const loan = existingLoan || {
+          direction: dir,
           personName: '',
           amount: '',
           sourceAccountId: state.accounts[0].id,
@@ -2395,27 +2487,31 @@ function getFilteredTransactionItems() {
           `<option value="${escapeHtml(a.id)}" ${a.id === loan.sourceAccountId ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRsCompact(computeAccountStats(a.id).currentBalance)})</option>`
         ).join('');
 
-        openSheet(isEdit ? 'ණය සටහන සංස්කරණය (Edit Loan)' : 'ණය දීමක් සටහන් කරන්න (Record Money Lent)', `
+        openSheet(
+          isEdit
+            ? (isBorrowed ? 'ගත්ත ණය සංස්කරණය (Edit Borrowed)' : 'දුන් ණය සංස්කරණය (Edit Lent)')
+            : (isBorrowed ? 'ණය ගැනීමක් සටහන් කරන්න (Money Borrowed)' : 'ණය දීමක් සටහන් කරන්න (Money Lent)'),
+          `
           <form id="loan-form" class="space-y-3.5">
             ${isEdit && alreadyRepaid > 0 ? `
               <div class="bg-blue-50 border border-blue-200 rounded-xl p-2.5 text-[11px] text-blue-700">
-                දැනට ආපසු ලැබී ඇති මුදල: <strong class="tabular-nums">${formatRsCompact(alreadyRepaid)}</strong> (මීට වඩා ණය ගාණ අඩු කළ නොහැක).
+                දැනට ${isBorrowed ? 'ආපසු ගෙවා' : 'ආපසු ලැබී'} ඇති මුදල: <strong class="tabular-nums">${formatRsCompact(alreadyRepaid)}</strong> (මීට වඩා ණය ගාණ අඩු කළ නොහැක).
               </div>
             ` : ''}
             <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">පුද්ගලයාගේ නම (Person's Name)</label><input id="loan-person" type="text" required value="${escapeHtml(loan.personName)}" placeholder="උදා: කසුන්, නදීක..." class="w-full px-3.5 py-2.5 bg-white border border-slate-200 rounded-xl text-[14px]" /></div>
             <div>
               <label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල / Amount (Rs.)</label>
-              <input id="loan-amount" type="number" step="0.01" min="${Math.max(0.01, alreadyRepaid).toFixed(2)}" required value="${escapeHtml(loan.amount)}" placeholder="0.00" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-amber-50/50 border border-amber-200 rounded-xl" />
+              <input id="loan-amount" type="number" step="0.01" min="${Math.max(0.01, alreadyRepaid).toFixed(2)}" required value="${escapeHtml(loan.amount)}" placeholder="0.00" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums ${isBorrowed ? 'bg-rose-50/50 border-rose-200' : 'bg-amber-50/50 border-amber-200'} border rounded-xl" />
               ${quickChipsHtml()}
             </div>
-            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් දුන් ගිණුම (Source Account)</label><select id="loan-source" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">${isBorrowed ? 'මුදල් ලැබුණු ගිණුම (Destination Account)' : 'මුදල් දුන් ගිණුම (Source Account)'}</label><select id="loan-source" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
             <div class="grid grid-cols-2 gap-2.5">
-              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දුන් දිනය</label><input id="loan-date" type="date" required value="${escapeHtml(loan.dateLent || todayISO())}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
-              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">ආපසු දෙන දිනය</label><input id="loan-due" type="date" value="${escapeHtml(loan.dueDate || '')}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">${isBorrowed ? 'ගත් දිනය' : 'දුන් දිනය'}</label><input id="loan-date" type="date" required value="${escapeHtml(loan.dateLent || todayISO())}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
+              <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">${isBorrowed ? 'ගෙවිය යුතු දිනය' : 'ආපසු දෙන දිනය'}</label><input id="loan-due" type="date" value="${escapeHtml(loan.dueDate || '')}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[12px]" /></div>
             </div>
-            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දුරකථන අංකය (WhatsApp Reminder - Optional)</label><input id="loan-phone" type="tel" value="${escapeHtml(loan.phone || '')}" placeholder="07X XXXXXXX" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
+            ${!isBorrowed ? `<div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දුරකථන අංකය (WhatsApp Reminder - Optional)</label><input id="loan-phone" type="tel" value="${escapeHtml(loan.phone || '')}" placeholder="07X XXXXXXX" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>` : '<input id="loan-phone" type="hidden" value="" />'}
             <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">විස්තරය (Note)</label><input id="loan-note" type="text" value="${escapeHtml(loan.note || '')}" placeholder="උදා: හදිසි උවමනාවකට..." class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-white font-bold text-[14px] shadow-sm">${isEdit ? 'ණය යාවත්කාලීන කරන්න (Update Loan)' : 'ණය සටහන් කරන්න (Save Loan)'}</button>
+            <button type="submit" class="w-full py-3 rounded-xl ${isBorrowed ? 'bg-rose-600 hover:bg-rose-700' : 'bg-amber-500 hover:bg-amber-600'} text-white font-bold text-[14px] shadow-sm">${isEdit ? 'ණය යාවත්කාලීන කරන්න (Update Loan)' : 'ණය සටහන් කරන්න (Save Loan)'}</button>
           </form>
         `);
         bindAmountChips('loan-amount');
@@ -2427,16 +2523,17 @@ function getFilteredTransactionItems() {
           const sourceAccountId = document.getElementById('loan-source').value;
           const dateLent = document.getElementById('loan-date').value || todayISO();
           const dueDate = document.getElementById('loan-due').value || '';
-          const phone = document.getElementById('loan-phone').value.trim();
+          const phone = (document.getElementById('loan-phone')?.value || '').trim();
           const note = document.getElementById('loan-note').value.trim();
           if (!personName || !Number.isFinite(amount) || amount <= 0) { showToast('නම සහ නිවැරදි මුදල ඇතුළත් කරන්න', 'error'); return; }
           if (isEdit && amount + 0.001 < alreadyRepaid) {
-            showToast(`දැනට ආපසු ලැබුණු ${formatRsCompact(alreadyRepaid)} ට වඩා අඩු කළ නොහැක`, 'error');
+            showToast(`දැනට ${isBorrowed ? 'ආපසු ගෙවූ' : 'ආපසු ලැබුණු'} ${formatRsCompact(alreadyRepaid)} ට වඩා අඩු කළ නොහැක`, 'error');
             return;
           }
 
           const commitSave = () => {
             if (isEdit) {
+              existingLoan.direction = dir;
               existingLoan.personName = personName;
               existingLoan.amount = amount;
               existingLoan.sourceAccountId = sourceAccountId;
@@ -2445,44 +2542,54 @@ function getFilteredTransactionItems() {
               existingLoan.phone = phone;
               existingLoan.note = note;
             } else {
-              state.loans.push({ id: uid('loan'), personName, amount, dateLent, dueDate, phone, sourceAccountId, note, repayments: [], createdAt: Date.now() });
+              state.loans.push({ id: uid('loan'), direction: dir, personName, amount, dateLent, dueDate, phone, sourceAccountId, note, repayments: [], createdAt: Date.now() });
+              loanDirectionTab = dir;
               loanSubTab = 'pending';
             }
             saveState(); closeSheet(); render();
-            showToast(isEdit ? 'ණය සටහන යාවත්කාලීන කරන ලදී' : `${personName} ට දුන් ${formatRsCompact(amount)} සටහන් කළා`);
+            showToast(isEdit ? 'ණය සටහන යාවත්කාලීන කරන ලදී' : `${personName} ${isBorrowed ? 'ගෙන් ගත්' : 'ට දුන්'} ${formatRsCompact(amount)} සටහන් කළා`);
           };
 
-          const projected = computeProjectedBalanceForLoan(sourceAccountId, amount, existingLoan);
-          confirmIfNegativeBalance({ accountId: sourceAccountId, projectedBalance: projected, onProceed: commitSave });
+          if (dir === 'lent') {
+            const projected = computeProjectedBalanceForLoan(sourceAccountId, amount, 'lent', existingLoan);
+            confirmIfNegativeBalance({ accountId: sourceAccountId, projectedBalance: projected, onProceed: commitSave });
+          } else {
+            commitSave();
+          }
         });
       }
-      
+
       function openRepaymentForm(loan, existingRep = null) {
         const isEdit = Boolean(existingRep);
         const info = computeLoanInfo(loan);
+        const isBorrowed = info.direction === 'borrowed';
         const maxAllowed = info.remaining + (isEdit ? (Number(existingRep.amount) || 0) : 0);
         const selectedDest = isEdit ? existingRep.destinationAccountId : (state.accounts[0]?.id || '');
         const accOpts = state.accounts.map(a =>
           `<option value="${escapeHtml(a.id)}" ${a.id === selectedDest ? 'selected' : ''}>${escapeHtml(a.name)} (${formatRsCompact(computeAccountStats(a.id).currentBalance)})</option>`
         ).join('');
 
-        openSheet(isEdit ? `ආපසු ලැබීම සංස්කරණය: ${loan.personName}` : `ආපසු ලැබීමක්: ${loan.personName}`, `
+        openSheet(
+          isEdit
+            ? `${isBorrowed ? 'ආපසු ගෙවීම' : 'ආපසු ලැබීම'} සංස්කරණය: ${loan.personName}`
+            : `${isBorrowed ? 'ආපසු ගෙවීමක්' : 'ආපසු ලැබීමක්'}: ${loan.personName}`,
+          `
           <form id="repay-form" class="space-y-3.5">
-            <div class="bg-amber-50 border border-amber-200 rounded-xl p-3 flex items-center justify-between">
-              <span class="text-[12px] font-semibold text-amber-800">${isEdit ? 'උපරිම දැමිය හැකි මුදල' : 'ඉතිරි මුදල (Remaining)'}</span>
-              <span class="text-[16px] font-extrabold text-amber-900 tabular-nums">${formatRs(maxAllowed)}</span>
+            <div class="${isBorrowed ? 'bg-rose-50 border-rose-200' : 'bg-amber-50 border-amber-200'} border rounded-xl p-3 flex items-center justify-between">
+              <span class="text-[12px] font-semibold ${isBorrowed ? 'text-rose-700' : 'text-amber-800'}">${isEdit ? 'උපරිම දැමිය හැකි මුදල' : 'ඉතිරි මුදල (Remaining)'}</span>
+              <span class="text-[16px] font-extrabold ${isBorrowed ? 'text-rose-700' : 'text-amber-900'} tabular-nums">${formatRs(maxAllowed)}</span>
             </div>
             <div>
               <div class="flex items-center justify-between mb-1">
-                <label class="text-[12px] font-semibold text-slate-700">ලැබුණු මුදල (Rs.)</label>
+                <label class="text-[12px] font-semibold text-slate-700">${isBorrowed ? 'ගෙවන මුදල (Rs.)' : 'ලැබුණු මුදල (Rs.)'}</label>
                 <button type="button" id="repay-fill-full" class="text-[11px] font-bold text-blue-600">සම්පූර්ණ ගාණ (Full)</button>
               </div>
               <input id="repay-amount" type="number" step="0.01" min="0.01" max="${maxAllowed.toFixed(2)}" required value="${(isEdit ? Number(existingRep.amount) : info.remaining).toFixed(2)}" class="w-full px-3.5 py-3 text-[18px] font-bold tabular-nums bg-emerald-50/40 border border-emerald-200 rounded-xl" />
             </div>
-            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">මුදල් ලැබුණු ගිණුම (Destination)</label><select id="repay-dest" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
+            <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">${isBorrowed ? 'මුදල් ගෙවන ගිණුම (Source Account)' : 'මුදල් ලැබුණු ගිණුම (Destination)'}</label><select id="repay-dest" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]">${accOpts}</select></div>
             <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">දිනය (Date)</label><input id="repay-date" type="date" required value="${escapeHtml(isEdit ? (existingRep.date || todayISO()) : todayISO())}" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
             <div><label class="block text-[12px] font-semibold text-slate-700 mb-1">විස්තරය (Note)</label><input id="repay-note" type="text" value="${escapeHtml(isEdit ? (existingRep.note || '') : '')}" placeholder="උදා: කොටසක් බැංකුවට දැම්මා" class="w-full px-3 py-2.5 bg-white border border-slate-200 rounded-xl text-[13px]" /></div>
-            <button type="submit" class="w-full py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[14px] shadow-sm">${isEdit ? 'ආපසු ලැබීම යාවත්කාලීන කරන්න' : 'ආපසු ලැබීම සුරකින්න'}</button>
+            <button type="submit" class="w-full py-3 rounded-xl ${isBorrowed ? 'bg-rose-600 hover:bg-rose-700' : 'bg-emerald-600 hover:bg-emerald-700'} text-white font-bold text-[14px] shadow-sm">${isEdit ? 'යාවත්කාලීන කරන්න' : (isBorrowed ? 'ආපසු ගෙවීම සුරකින්න' : 'ආපසු ලැබීම සුරකින්න')}</button>
           </form>
         `);
 
@@ -2498,21 +2605,30 @@ function getFilteredTransactionItems() {
           const destinationAccountId = document.getElementById('repay-dest').value;
           const note = document.getElementById('repay-note').value.trim();
 
-          if (isEdit) {
-            existingRep.amount = amount;
-            existingRep.date = date;
-            existingRep.destinationAccountId = destinationAccountId;
-            existingRep.note = note;
+          const commitRepay = () => {
+            if (isEdit) {
+              existingRep.amount = amount;
+              existingRep.date = date;
+              existingRep.destinationAccountId = destinationAccountId;
+              existingRep.note = note;
+            } else {
+              if (!Array.isArray(loan.repayments)) loan.repayments = [];
+              loan.repayments.push({ id: uid('rep'), amount, date, destinationAccountId, note, createdAt: Date.now() });
+            }
+            saveState(); closeSheet(); render();
+            const newInfo = computeLoanInfo(loan);
+            showToast(isEdit ? 'සටහන යාවත්කාලීන කරන ලදී' : (newInfo.status === 'Settled' ? `${loan.personName} ගේ ණය සම්පූර්ණයෙන් පියවා ඇත!` : (isBorrowed ? 'ආපසු ගෙවීම සුරකින ලදී.' : 'ආපසු ලැබීම සුරකින ලදී.')));
+          };
+
+          if (isBorrowed) {
+            const projected = computeProjectedBalanceForBorrowedRepayment(destinationAccountId, amount, existingRep);
+            confirmIfNegativeBalance({ accountId: destinationAccountId, projectedBalance: projected, onProceed: commitRepay });
           } else {
-            if (!Array.isArray(loan.repayments)) loan.repayments = [];
-            loan.repayments.push({ id: uid('rep'), amount, date, destinationAccountId, note, createdAt: Date.now() });
+            commitRepay();
           }
-          saveState(); closeSheet(); render();
-          const newInfo = computeLoanInfo(loan);
-          showToast(isEdit ? 'ආපසු ලැබීම යාවත්කාලීන කරන ලදී' : (newInfo.status === 'Settled' ? `${loan.personName} ගේ ණය සම්පූර්ණයෙන් පියවා ඇත!` : 'ආපසු ලැබීම සුරකින ලදී.'));
         });
       }
-      
+          
       function openBudgetModal() {
         openSheet('මාසික වියදම් සීමාව (Monthly Limit)', `
           <form id="budget-form" class="space-y-4">
@@ -3060,7 +3176,7 @@ function getFilteredTransactionItems() {
             const action = el.dataset.action;
             if (action === 'goto-tab') { navigateToTab(el.dataset.tab); }
             else if (action === 'close-settings') { closeSettingsView(); }
-            else if (action === 'goto-loans') { loanSubTab = 'pending'; navigateToTab('loans'); }
+            else if (action === 'goto-loans') { loanDirectionTab = el.dataset.direction || 'lent'; loanSubTab = 'pending'; navigateToTab('loans'); }
             else if (action === 'goto-account' || action === 'filter-tx-by-account') { txFilterAccount = el.dataset.id; txFilterType = 'all'; navigateToTab('transactions'); }
             else if (action === 'open-add-tx') openTransactionForm(el.dataset.type || 'expense');
             else if (action === 'edit-tx') { const tx = state.transactions.find(t => t.id === el.dataset.id); if (tx) openTransactionForm(tx.type, tx); }
@@ -3070,7 +3186,7 @@ function getFilteredTransactionItems() {
               const acc = getAccountById(el.dataset.id);
               if (acc) openDeleteAccountModal(acc);
             }
-            else if (action === 'open-add-loan') openLoanForm();
+            else if (action === 'open-add-loan') openLoanForm(null, el.dataset.direction || 'lent');
             else if (action === 'edit-loan') { const loan = state.loans.find(l => l.id === el.dataset.id); if (loan) openLoanForm(loan); }
             else if (action === 'open-repayment') { const loan = state.loans.find(l => l.id === el.dataset.id); if (loan) openRepaymentForm(loan); }
             else if (action === 'edit-repayment') {
@@ -3099,6 +3215,7 @@ function getFilteredTransactionItems() {
             }
             else if (action === 'set-tx-filter') { txFilterType = el.dataset.filter; render(); }
             else if (action === 'set-loan-tab') { loanSubTab = el.dataset.tab; render(); }
+            else if (action === 'set-loan-direction') { loanDirectionTab = el.dataset.direction === 'borrowed' ? 'borrowed' : 'lent'; loanSubTab = 'pending'; render(); }
             else if (action === 'set-summary-period') { summaryPeriod = el.dataset.period; render(); }
             else if (action === 'shift-summary-month') {
               const delta = parseInt(el.dataset.delta, 10) || 0;
