@@ -519,8 +519,30 @@
       let showLoanMovesInTx = false;
       let pinMigrationPromise = null;
       let loanSubTab = 'pending';
+      
+      function currentMonthISO() {
+        const d = new Date();
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+
+      function shiftMonthISO(ym, delta) {
+        const [y, m] = String(ym || currentMonthISO()).split('-').map(Number);
+        const d = new Date(y, (m || 1) - 1 + delta, 1);
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      }
+
+      function formatMonthNice(ym) {
+        if (!ym || !ym.includes('-')) return ym || '';
+        const [y, m] = ym.split('-').map(Number);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        return `${months[(m || 1) - 1] || m} ${y}`;
+      }
+
       let summaryPeriod = 'month';
+      let summaryMonth = currentMonthISO();
       let expenseChartInstance = null;
+      let expenseBarChartInstance = null;
+      let expenseTrendChartInstance = null;
       let compareChartInstance = null;
       let confirmCallback = null;
       let deferredInstallPrompt = null;
@@ -789,13 +811,17 @@ function getTotalCashAndBankBalance() {
         return state.loans.filter(l => computeLoanInfo(l).status !== 'Settled').length;
       }
 
-      function isInPeriod(dateStr, period) {
+      function isInPeriod(dateStr, period, monthOverride = null) {
         if (period === 'all') return true;
         if (!dateStr) return false;
         const now = new Date();
         const [y, m, d] = dateStr.split('-').map(Number);
         const target = new Date(y, m - 1, d);
         if (period === 'month') {
+          if (monthOverride && /^\d{4}-\d{2}$/.test(monthOverride)) {
+            const [oy, om] = monthOverride.split('-').map(Number);
+            return target.getFullYear() === oy && (target.getMonth() + 1) === om;
+          }
           return target.getFullYear() === now.getFullYear() && target.getMonth() === now.getMonth();
         }
         if (period === 'week') {
@@ -811,11 +837,11 @@ function getTotalCashAndBankBalance() {
         return true;
       }
 
-      function computeCashflow(period) {
+      function computeCashflow(period, monthOverride = null) {
         let income = 0, expense = 0;
         const expenseByCat = {};
         for (const tx of state.transactions) {
-          if (!isInPeriod(tx.date, period)) continue;
+          if (!isInPeriod(tx.date, period, monthOverride)) continue;
           const amt = Number(tx.amount) || 0;
           if (tx.type === 'income') income += amt;
           else if (tx.type === 'expense') {
@@ -828,6 +854,67 @@ function getTotalCashAndBankBalance() {
         return { income, expense, net: income - expense, expenseByCat };
       }
 
+      function computeExpenseTrend(period, monthOverride = null) {
+        const labels = [];
+        const values = [];
+        const pad = n => String(n).padStart(2, '0');
+
+        if (period === 'week') {
+          const now = new Date();
+          const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+          const day = today.getDay();
+          const diffToMon = (day === 0 ? 6 : day - 1);
+          const weekStart = new Date(today);
+          weekStart.setDate(today.getDate() - diffToMon);
+          const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+          const map = {};
+          for (let i = 0; i < 7; i++) {
+            const cur = new Date(weekStart);
+            cur.setDate(weekStart.getDate() + i);
+            const iso = `${cur.getFullYear()}-${pad(cur.getMonth() + 1)}-${pad(cur.getDate())}`;
+            map[iso] = 0;
+            labels.push(`${dayNames[i]} ${cur.getDate()}`);
+          }
+          for (const tx of state.transactions) {
+            if (tx.type === 'expense' && Object.prototype.hasOwnProperty.call(map, tx.date)) {
+              map[tx.date] += (Number(tx.amount) || 0);
+            }
+          }
+          Object.keys(map).forEach(k => values.push(map[k]));
+          return { labels, values, subtitle: 'මේ සතියේ දිනපතා වියදම් (Daily)' };
+        }
+
+        if (period === 'month') {
+          const ym = (monthOverride && /^\d{4}-\d{2}$/.test(monthOverride)) ? monthOverride : currentMonthISO();
+          const [y, m] = ym.split('-').map(Number);
+          const daysInMonth = new Date(y, m, 0).getDate();
+          const daily = new Array(daysInMonth).fill(0);
+          for (const tx of state.transactions) {
+            if (tx.type !== 'expense' || !tx.date || !tx.date.startsWith(ym + '-')) continue;
+            const dNum = parseInt(tx.date.slice(8, 10), 10);
+            if (dNum >= 1 && dNum <= daysInMonth) daily[dNum - 1] += (Number(tx.amount) || 0);
+          }
+          for (let i = 1; i <= daysInMonth; i++) {
+            labels.push(String(i));
+            values.push(daily[i - 1]);
+          }
+          return { labels, values, subtitle: `${formatMonthNice(ym)} දිනපතා වියදම් (Daily)` };
+        }
+
+        // 'all' -> monthly aggregation
+        const byMonth = {};
+        for (const tx of state.transactions) {
+          if (tx.type !== 'expense' || !tx.date || tx.date.length < 7) continue;
+          const ym = tx.date.slice(0, 7);
+          byMonth[ym] = (byMonth[ym] || 0) + (Number(tx.amount) || 0);
+        }
+        const sortedMonths = Object.keys(byMonth).sort();
+        for (const ym of sortedMonths) {
+          labels.push(formatMonthNice(ym));
+          values.push(byMonth[ym]);
+        }
+        return { labels, values, subtitle: 'මාසික වියදම් රටාව (Monthly)' };
+      }
       // ===== Notifications & Persistent Storage =====
       function getNotificationStatus() {
         if (typeof window === 'undefined' || !('Notification' in window)) return 'unsupported';
@@ -1712,8 +1799,13 @@ function getFilteredTransactionItems() {
       }
 
       function renderSummary() {
-        const flow = computeCashflow(summaryPeriod);
+        const activeMonth = summaryPeriod === 'month' ? summaryMonth : null;
+        const flow = computeCashflow(summaryPeriod, activeMonth);
         const catEntries = Object.entries(flow.expenseByCat).sort((a, b) => b[1] - a[1]);
+        const trend = computeExpenseTrend(summaryPeriod, activeMonth);
+        const hasTrendData = trend.values.some(v => v > 0);
+        const barChartHeight = Math.max(170, catEntries.length * 36 + 32);
+        const isCurrentMonth = summaryMonth === currentMonthISO();
 
         return `
           <div class="mb-3">
@@ -1721,10 +1813,10 @@ function getFilteredTransactionItems() {
             <p class="text-[11px] text-slate-500">Transfers සහ ණය මෙම සාරාංශයෙන් බැහැර කර ඇත</p>
           </div>
 
-          <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-4">
+          <div class="grid grid-cols-3 gap-1.5 bg-slate-200/70 p-1 rounded-xl mb-3">
             ${[
               { id: 'week', label: 'මේ සතිය' },
-              { id: 'month', label: 'මේ මාසය' },
+              { id: 'month', label: 'මාසික (Month)' },
               { id: 'all', label: 'සියල්ල' }
             ].map(p => `
               <button data-action="set-summary-period" data-period="${p.id}" class="py-2 rounded-lg text-[12px] font-bold transition-all ${
@@ -1732,6 +1824,19 @@ function getFilteredTransactionItems() {
               }">${p.label}</button>
             `).join('')}
           </div>
+
+          ${summaryPeriod === 'month' ? `
+            <div class="flex items-center gap-1.5 bg-white border border-slate-200/80 rounded-2xl p-2 mb-4 shadow-sm">
+              <button data-action="shift-summary-month" data-delta="-1" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 shrink-0" aria-label="Previous Month">
+                <i data-lucide="chevron-left" class="w-4 h-4"></i>
+              </button>
+              <input id="summary-month-input" type="month" value="${escapeHtml(summaryMonth)}" class="flex-1 text-center py-1.5 px-2 bg-slate-50 border border-slate-200 rounded-xl text-[13px] font-bold text-slate-800" />
+              <button data-action="shift-summary-month" data-delta="1" class="w-9 h-9 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center hover:bg-slate-200 shrink-0" aria-label="Next Month">
+                <i data-lucide="chevron-right" class="w-4 h-4"></i>
+              </button>
+              ${!isCurrentMonth ? `<button data-action="reset-summary-month" class="px-2.5 py-2 rounded-xl bg-blue-50 text-blue-700 text-[11px] font-bold shrink-0">අද</button>` : ''}
+            </div>
+          ` : '<div class="mb-1"></div>'}
 
           <div class="grid grid-cols-3 gap-2 mb-4">
             <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm">
@@ -1748,11 +1853,29 @@ function getFilteredTransactionItems() {
             </div>
           </div>
 
-          <!-- Expense Breakdown Chart -->
+          <!-- Expense Category Comparison (Sorted Horizontal Bar Chart) -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <div class="flex items-center justify-between mb-3">
+              <div>
+                <h3 class="text-[13px] font-bold text-slate-800">වියදම් සංසන්දනය (Expense Comparison)</h3>
+                <p class="text-[10px] text-slate-400">වැඩිම වියදමේ සිට අඩුම වියදමට</p>
+              </div>
+            </div>
+            ${catEntries.length === 0 ? `
+              <div class="h-36 flex flex-col items-center justify-center text-slate-400 text-[12px]">
+                <i data-lucide="bar-chart-3" class="w-8 h-8 mb-2 opacity-40"></i>
+                <span>මෙම කාලය තුළ වියදම් සටහන් කර නැත</span>
+              </div>
+            ` : `
+              <div class="relative" style="height: ${barChartHeight}px;"><canvas id="expense-bar-chart"></canvas></div>
+            `}
+          </div>
+
+          <!-- Expense Breakdown Doughnut Chart -->
           <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
             <h3 class="text-[13px] font-bold text-slate-800 mb-3">වියදම් වර්ගීකරණය (Expense Breakdown)</h3>
             ${catEntries.length === 0 ? `
-              <div class="h-44 flex flex-col items-center justify-center text-slate-400 text-[12px]">
+              <div class="h-36 flex flex-col items-center justify-center text-slate-400 text-[12px]">
                 <i data-lucide="pie-chart" class="w-8 h-8 mb-2 opacity-40"></i>
                 <span>මෙම කාලය තුළ වියදම් සටහන් කර නැත</span>
               </div>
@@ -1772,6 +1895,20 @@ function getFilteredTransactionItems() {
             `}
           </div>
 
+          <!-- Expense Trend Chart -->
+          <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
+            <div class="mb-3">
+              <h3 class="text-[13px] font-bold text-slate-800">වියදම් රටාව (Expense Trend)</h3>
+              <p class="text-[10px] text-slate-400">${escapeHtml(trend.subtitle)}</p>
+            </div>
+            ${!hasTrendData ? `
+              <div class="h-36 flex flex-col items-center justify-center text-slate-400 text-[12px]">
+                <i data-lucide="trending-up" class="w-8 h-8 mb-2 opacity-40"></i>
+                <span>මෙම කාලය තුළ වියදම් දත්ත නැත</span>
+              </div>
+            ` : `<div class="relative h-52"><canvas id="expense-trend-chart"></canvas></div>`}
+          </div>
+
           <!-- Income vs Expense Bar Chart -->
           <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm mb-4">
             <h3 class="text-[13px] font-bold text-slate-800 mb-3">ලැබීම් සහ වියදම් සංසන්දනය (Income vs Expense)</h3>
@@ -1788,7 +1925,7 @@ function getFilteredTransactionItems() {
           </div>
         `;
       }
-
+      
       function renderSettings() {
         return `
           <div class="flex items-center gap-2.5 mb-4">
@@ -1881,37 +2018,119 @@ function getFilteredTransactionItems() {
           </div>
         `;
       }
+
       function destroyCharts() {
         if (expenseChartInstance) { expenseChartInstance.destroy(); expenseChartInstance = null; }
+        if (expenseBarChartInstance) { expenseBarChartInstance.destroy(); expenseBarChartInstance = null; }
+        if (expenseTrendChartInstance) { expenseTrendChartInstance.destroy(); expenseTrendChartInstance = null; }
         if (compareChartInstance) { compareChartInstance.destroy(); compareChartInstance = null; }
       }
 
-function renderSummaryCharts() {
+      function renderSummaryCharts() {
         destroyCharts();
         if (typeof window.Chart === 'undefined') return;
-        const flow = computeCashflow(summaryPeriod);
+        const activeMonth = summaryPeriod === 'month' ? summaryMonth : null;
+        const flow = computeCashflow(summaryPeriod, activeMonth);
         const isDark = appSettings.theme === 'dark';
         const chartText = isDark ? '#CBD5E1' : '#334155';
         const gridColor = isDark ? '#334155' : '#F1F5F9';
+        const palette = ['#E11D48', '#2563EB', '#F59E0B', '#059669', '#7C3AED', '#0EA5E9', '#EC4899', '#64748B'];
+        const entries = Object.entries(flow.expenseByCat).sort((a, b) => b[1] - a[1]);
+
+        const barCanvas = document.getElementById('expense-bar-chart');
+        if (barCanvas && entries.length > 0) {
+          expenseBarChartInstance = new Chart(barCanvas, {
+            type: 'bar',
+            data: {
+              labels: entries.map(e => e[0].length > 18 ? e[0].slice(0, 17) + '…' : e[0]),
+              datasets: [{
+                label: 'වියදම් (Rs.)',
+                data: entries.map(e => e[1]),
+                backgroundColor: entries.map((_, i) => palette[i % palette.length]),
+                borderRadius: 8,
+                maxBarThickness: 22
+              }]
+            },
+            options: {
+              indexAxis: 'y',
+              responsive: true,
+              maintainAspectRatio: false,
+              plugins: {
+                legend: { display: false },
+                tooltip: {
+                  callbacks: {
+                    label: ctx => {
+                      const val = ctx.parsed.x || 0;
+                      const pct = flow.expense > 0 ? Math.round((val / flow.expense) * 100) : 0;
+                      return ` ${formatRs(val)} (${pct}%)`;
+                    }
+                  }
+                }
+              },
+              scales: {
+                x: {
+                  beginAtZero: true,
+                  grid: { color: gridColor },
+                  ticks: { color: chartText, font: { size: 10 }, callback: v => appSettings.privacyMode ? '•••' : 'Rs. ' + Number(v).toLocaleString('en-LK') }
+                },
+                y: {
+                  grid: { display: false },
+                  ticks: { color: chartText, font: { size: 11, weight: '600' } }
+                }
+              }
+            }
+          });
+        }
 
         const expCanvas = document.getElementById('expense-chart');
-        if (expCanvas) {
-          const entries = Object.entries(flow.expenseByCat).sort((a, b) => b[1] - a[1]);
-          if (entries.length > 0) {
-            const palette = ['#E11D48', '#2563EB', '#F59E0B', '#059669', '#7C3AED', '#0EA5E9', '#EC4899', '#64748B'];
-            expenseChartInstance = new Chart(expCanvas, {
-              type: 'doughnut',
+        if (expCanvas && entries.length > 0) {
+          expenseChartInstance = new Chart(expCanvas, {
+            type: 'doughnut',
+            data: {
+              labels: entries.map(e => e[0]),
+              datasets: [{ data: entries.map(e => e[1]), backgroundColor: entries.map((_, i) => palette[i % palette.length]), borderWidth: 2, borderColor: isDark ? '#1E293B' : '#FFFFFF' }]
+            },
+            options: {
+              responsive: true,
+              maintainAspectRatio: false,
+              cutout: '62%',
+              plugins: {
+                legend: { position: 'bottom', labels: { color: chartText, boxWidth: 10, padding: 10, font: { size: 11 } } },
+                tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${formatRs(ctx.parsed)}` } }
+              }
+            }
+          });
+        }
+
+        const trendCanvas = document.getElementById('expense-trend-chart');
+        if (trendCanvas) {
+          const trend = computeExpenseTrend(summaryPeriod, activeMonth);
+          if (trend.values.some(v => v > 0)) {
+            expenseTrendChartInstance = new Chart(trendCanvas, {
+              type: 'line',
               data: {
-                labels: entries.map(e => e[0]),
-                datasets: [{ data: entries.map(e => e[1]), backgroundColor: entries.map((_, i) => palette[i % palette.length]), borderWidth: 2, borderColor: isDark ? '#1E293B' : '#FFFFFF' }]
+                labels: trend.labels,
+                datasets: [{
+                  label: 'වියදම් (Rs.)',
+                  data: trend.values,
+                  borderColor: '#F43F5E',
+                  backgroundColor: isDark ? 'rgba(244, 63, 94, 0.22)' : 'rgba(244, 63, 94, 0.12)',
+                  fill: true,
+                  tension: 0.3,
+                  pointRadius: trend.labels.length > 15 ? 2 : 3.5,
+                  pointBackgroundColor: '#E11D48'
+                }]
               },
               options: {
                 responsive: true,
                 maintainAspectRatio: false,
-                cutout: '62%',
                 plugins: {
-                  legend: { position: 'bottom', labels: { color: chartText, boxWidth: 10, padding: 10, font: { size: 11 } } },
-                  tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${formatRs(ctx.parsed)}` } }
+                  legend: { display: false },
+                  tooltip: { callbacks: { label: ctx => ` ${formatRs(ctx.parsed.y)}` } }
+                },
+                scales: {
+                  y: { beginAtZero: true, grid: { color: gridColor }, ticks: { color: chartText, font: { size: 10 }, callback: v => appSettings.privacyMode ? '•••' : 'Rs. ' + Number(v).toLocaleString('en-LK') } },
+                  x: { grid: { display: false }, ticks: { color: chartText, font: { size: 10 }, maxTicksLimit: 8 } }
                 }
               }
             });
@@ -1941,6 +2160,7 @@ function renderSummaryCharts() {
           });
         }
       }
+      
       // ===== Modals & Forms =====
       function bindAmountChips(inputId) {
         document.querySelectorAll('[data-add-amt]').forEach(btn => {
@@ -2880,6 +3100,15 @@ function renderSummaryCharts() {
             else if (action === 'set-tx-filter') { txFilterType = el.dataset.filter; render(); }
             else if (action === 'set-loan-tab') { loanSubTab = el.dataset.tab; render(); }
             else if (action === 'set-summary-period') { summaryPeriod = el.dataset.period; render(); }
+            else if (action === 'shift-summary-month') {
+              const delta = parseInt(el.dataset.delta, 10) || 0;
+              summaryMonth = shiftMonthISO(summaryMonth, delta);
+              render();
+            }
+            else if (action === 'reset-summary-month') {
+              summaryMonth = currentMonthISO();
+              render();
+            }
             else if (action === 'open-budget-modal') openBudgetModal();
             else if (action === 'open-add-goal') openGoalForm();
             else if (action === 'topup-goal') { const g = state.goals.find(x => x.id === el.dataset.id); if (g) openGoalTopupModal(g); }
@@ -2942,7 +3171,15 @@ function renderSummaryCharts() {
         if (txAccFilter) txAccFilter.addEventListener('change', (e) => { txFilterAccount = e.target.value; render(); });
         const txShowLoans = document.getElementById('tx-show-loans-toggle');
         if (txShowLoans) txShowLoans.addEventListener('change', (e) => { showLoanMovesInTx = e.target.checked; render(); });
-        const loanRemToggle = document.getElementById('setting-loan-reminders');
+        const summaryMonthInput = document.getElementById('summary-month-input');
+        if (summaryMonthInput) {
+          summaryMonthInput.addEventListener('change', (e) => {
+            if (e.target.value && /^\d{4}-\d{2}$/.test(e.target.value)) {
+              summaryMonth = e.target.value;
+              render();
+            }
+          });
+        }
         if (loanRemToggle) {
           loanRemToggle.addEventListener('change', (e) => {
             appSettings.loanReminders = e.target.checked;
