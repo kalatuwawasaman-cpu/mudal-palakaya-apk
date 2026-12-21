@@ -3180,6 +3180,7 @@ function getFilteredTransactionItems() {
             }
           });
         }
+        const loanRemToggle = document.getElementById('setting-loan-reminders');
         if (loanRemToggle) {
           loanRemToggle.addEventListener('change', (e) => {
             appSettings.loanReminders = e.target.checked;
